@@ -9,6 +9,7 @@
 | `docs/guide/sites.md` | テキスト処理、小説サイトパーサー、`SITE_RULES`、対応・非対応サイトの実測事項 |
 | `docs/guide/proxy.md` | CORSプロキシ（自前2系統・公開プロキシ）、取得制御、Shift_JIS、削除済みプロキシ |
 | `docs/guide/storage.md` | localStorage / sessionStorage のキー一覧 |
+| `docs/guide/roadmap.md` | 開発予定（未実装・未検証の検討事項） |
 
 ---
 
@@ -22,7 +23,7 @@
 
 ## プロジェクト概要
 
-**夜語り (Yogatari)** は日本語Web小説のテキスト読み上げPWA。小説家になろう・カクヨム・エブリスタ・青空文庫からCORSプロキシ経由で本文を取得し、Web Speech APIまたはGoogle Cloud TTSで読み上げる。アルファポリスとハーメルンは非対応（理由は `docs/guide/sites.md`）。
+**夜語り (Yogatari)** は日本語Web小説のテキスト読み上げPWA。小説家になろう・カクヨム・エブリスタ・青空文庫からCORSプロキシ経由で本文を取得し、Web Speech API・Google Cloud TTS・自宅MacのIrodori-TTSサーバー（speech.cpp / Irodori-TTS-Server）のいずれかで読み上げる。アルファポリスとハーメルンは非対応（理由は `docs/guide/sites.md`）。
 
 ## 開発方法
 
@@ -96,7 +97,7 @@
 
 ## PWA
 
-- `manifest.json`（`display: standalone`、テーマカラー `#0a0908`）とアイコン2種を導入済み。`viewport-fit=cover` と `env(safe-area-inset-top)` / `env(safe-area-inset-bottom)` でセーフエリアに対応
+- `manifest.json`（`display: standalone`、テーマカラー `#000000`）とアイコン2種を導入済み。`viewport-fit=cover` と `env(safe-area-inset-top)` / `env(safe-area-inset-bottom)` でセーフエリアに対応
 - Service Worker は使用しない。リアルタイム取得が前提でオフライン対応は不要なため
 
 ---
@@ -121,7 +122,7 @@
 
 ### ユーザー確認が必要な変更
 
-以下は実装を進める前にユーザーに確認する：データ構造の変更（localStorage含む）、UIレイアウトの大幅変更（タブ構成の変更・主要セクションの追加削除・既存コントロールの移動など）、音声制御ロジックの変更、状態管理フローの変更、ファイル構成の変更。
+以下は実装を進める前にユーザーに確認する：データ構造の変更（localStorage含む）、UIレイアウトの大幅変更（タブ構成の変更・主要セクションの追加削除・既存コントロールの移動など）、音声の再生制御の変更（`gAudioEl` / `silentLoopEl` / Media Session / 見張りタイマー / Web Speech）、状態管理フローの変更、ファイル構成の変更。
 
 ### 変更の範囲
 
