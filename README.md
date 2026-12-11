@@ -46,10 +46,30 @@ APIキーはこの端末のlocalStorageにのみ保存され、Google以外の�
 
 ## Mac の Irodori-TTS の設定（任意）
 
-自宅のMacで [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server)（Irodori-TTS-v5-Small のOpenAI互換APIサーバー）を動かし、iPhone・Androidから [Tailscale](https://tailscale.com) 経由で接続する。料金はかからない。
+自宅のMacで Irodori-TTS（日本語音声合成モデル）のサーバーを動かし、iPhone・Androidから [Tailscale](https://tailscale.com) 経由で接続する。料金はかからない。サーバーは次の2つに対応する（アプリが自動で判別する）。
 
-1. Mac に `uv` と `ffmpeg` を入れる（`brew install uv ffmpeg`。MP3変換に ffmpeg が必要）
-2. サーバーを取得して起動する。Mac向けの導入手順は公式READMEに無いため、`uv sync` で入らない場合は公式の案内を確認する
+- **[speech.cpp](https://github.com/nyosegawa/speech.cpp)（おすすめ）** — Apple Silicon（Metal）向けのビルド済み実行ファイルで、Python不要。Irodori-TTS v5-Small-MF（4ステップ蒸留版）が速い
+- **[Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server)** — Python製のOpenAI互換サーバー
+
+### speech.cpp の場合
+
+1. インストールする
+   ```sh
+   curl -fsSL https://raw.githubusercontent.com/nyosegawa/speech.cpp/main/install.sh | sh
+   ```
+2. 起動する（初回はモデル約1.65GBを自動でダウンロードする）
+   ```sh
+   speech serve irodori-tts-v5-mf --cors-origin https://burneycherry.github.io
+   ```
+   - 既定のアドレスは `http://127.0.0.1:8080`
+   - 好きな声を使う場合は参照音声（WAV、120秒まで）を `--add-voice 名前=ファイル.wav` で登録し、アプリの「声の名前」欄にその名前を入れる。登録しない場合は「サーバー既定の声」（固定シードで毎回同じ声になるようにしている）
+   - speech.cpp には認証機能が無い。Tailscale の外へは公開しないこと
+3. 下の「Tailscale で接続する」へ進む（ポートは `8080`）
+
+### Irodori-TTS-Server の場合
+
+1. `brew install uv` で uv を入れる
+2. 取得して起動する。Mac向けの導入手順は公式READMEに無いため、`uv sync` で入らない場合は公式の案内を確認する
    ```sh
    git clone https://github.com/Aratako/Irodori-TTS-Server.git
    cd Irodori-TTS-Server
@@ -58,16 +78,22 @@ APIキーはこの端末のlocalStorageにのみ保存され、Google以外の�
    IRODORI_CORS_ORIGINS='["https://burneycherry.github.io"]' \
    uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088
    ```
-   - `IRODORI_CORS_ORIGINS` にはアプリの配信元を入れる。無いとブラウザから接続できない
-   - 好きな声を使う場合は、参照音声（wav等）をサーバーの `voices/` に置く。ファイル名がそのまま声の名前になる。置かない場合は「サーバー既定の声」を選ぶ
-   - 外部から使われないよう `IRODORI_API_KEY` を設定しておくとよい（アプリ側の「APIキー」欄にも同じ値を入れる）
-3. Mac と iPhone の両方に Tailscale を入れて同じアカウントでログインし、管理画面で MagicDNS と HTTPS証明書を有効にする
-4. Mac で `tailscale serve --bg 8088` を実行し、表示された `https://（Mac名）.（tailnet名）.ts.net` を設定タブの「Mac の Irodori-TTS」に保存する
+   - 参照音声をサーバーの `voices/` に置くと、ファイル名が声の名前になり、アプリの声一覧に出る
+   - `IRODORI_API_KEY` を設定した場合は、アプリの「APIキー」欄にも同じ値を入れる
+3. 下の「Tailscale で接続する」へ進む（ポートは `8088`）
+
+### Tailscale で接続する
+
+1. Mac と iPhone の両方に Tailscale を入れ、同じアカウントでログインする
+2. Tailscale の管理画面（DNS）で MagicDNS と HTTPS Certificates を有効にする
+3. Mac で `tailscale serve --bg 8080`（Irodori-TTS-Server なら `8088`）を実行し、表示された `https://（Mac名）.（tailnet名）.ts.net` を控える
+4. アプリの設定タブ「Mac の Irodori-TTS」にそのURLを保存する。「✓ 接続できました」と出れば成功
 5. 「再生音声を選ぶ」で「Mac（Irodori-TTS）」の声を選ぶ
 
 - iPhoneからはTailscaleのVPNを接続した状態で使う。外出先のモバイル回線からも使える
 - アプリはHTTPSで配信されているため、`http://192.168.…` のようなURLは使えない（ブラウザが遮断する）
-- 音声の生成はMacの性能に依存する。1段落の生成が読み上げより遅いと段落の間に待ちが入る
+- 音声はWAVで受け取るため、1段落あたりの通信量はGoogle音声より大きい
+- 音声の生成速度はMacの性能に依存する。1段落の生成が読み上げより遅いと段落の間に待ちが入る
 
 ## バックグラウンド再生について
 

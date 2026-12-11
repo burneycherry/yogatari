@@ -8,12 +8,17 @@
 3つのTTSモード：
 1. **Web Speech API** (`speechSynthesis`): デフォルト。APIキー不要。`speakIdx()` で文単位再生。
 2. **Google Cloud TTS**: 高品質。APIキー必須。`fetchGoogleAudio()` で取得し `_prefetchCache` にキャッシュ、`<audio id="gAudioEl">` で再生。
-3. **Mac（Irodori-TTS-Server）**: 自宅Macで動かすOpenAI互換サーバー（`POST /v1/audio/speech`、`response_format: 'mp3'`）。`fetchLocalAudio()` で取得し、Google TTSと同じくdata URIで返して `_prefetchCache` / `gAudioEl` の経路をそのまま使う。使用量カウント（`addUsage()` / `isOverLimit()`）の対象外。声の一覧は `GET /v1/audio/voices` から取得する
+3. **Mac（Irodori-TTS）**: 自宅Macで動かすOpenAI互換サーバー（`POST /v1/audio/speech`、`response_format: 'wav'`）。speech.cpp（`speech serve`）と Irodori-TTS-Server の2系統に対応する。`fetchLocalAudio()` で取得し、Google TTSと同じくdata URIで返して `_prefetchCache` / `gAudioEl` の経路をそのまま使う。使用量カウント（`addUsage()` / `isOverLimit()`）の対象外
+
+`probeLocalServer()` がサーバーの種類を判別し、結果を設定の保存・クリアまでキャッシュする（失敗時は次回やり直す）。
+- `model` は `GET /v1/models` の先頭のIDを使う（speech.cpp は `irodori-tts-v5-mf` など、Irodori-TTS-Server は `irodori-tts`）。どちらも不一致の `model` を拒否する
+- `GET /v1/audio/voices` が使えるのは Irodori-TTS-Server のみ。使える場合は声一覧を選択欄に出し、声未指定なら `voice` を省略して `irodori.seed` を送る。使えない場合（speech.cpp）は `voice` が必須のため、未指定なら `'none'` とトップレベルの `seed` を送る。参照音声なしでは要求ごとに話者が変わりうるため、固定シード（`LOCAL_SEED`）で揃える
+- speech.cpp は未知のフィールドを400で拒否し、音声形式は `wav` / `pcm` のみ。両方で通る形式として `wav` を使う
 
 経路の判定は `useAudioTts()`（`useGoogleTts() || useLocalTts()`）で行う。`gAudioEl` を使う経路（バックグラウンド再生、`checkAudioProgress()`、▶押下時の `rebuildAudioElements()`、先読み）はGoogleとMacで共通であり、以下の「Google TTSモード」の記述はMacにも当てはまる。`useGoogleTts()` はGoogle固有の処理（使用量・Chirp3の速度無効）にのみ使う。音声の取得は `fetchTtsAudio()` がエンジンに応じて振り分ける。
 
 - Macへの接続はHTTPSが必須（HTTPSのページから `http://` へは混在コンテンツとして遮断される）。Tailscale Serveで発行したURLを想定する
-- サーバー側で `IRODORI_CORS_ORIGINS` にアプリの配信元を設定する必要がある。`IRODORI_API_KEY` を設定した場合は `Authorization: Bearer` で送る
+- サーバー側でアプリの配信元を許可する必要がある（speech.cpp は `--cors-origin`、Irodori-TTS-Server は `IRODORI_CORS_ORIGINS`）。APIキーが保存されていれば `Authorization: Bearer` で送る（Irodori-TTS-Server の `IRODORI_API_KEY`。speech.cpp には認証機能が無い）
 - `fetchLocalAudio()` のエラーメッセージは `HTTP <status>` で始める。`speakIdx()` が401/403を文字列照合して再生を止めるため
 
 サイレント音声ループ（`<audio id="silentLoopEl">`）はセグメント間の無音区間を埋めるために使われる。Androidではこれに加えて、ページがオーディオフォーカスを保持し続けるための役割を持つ（下記「Androidバックグラウンド再生の実測挙動」参照）。

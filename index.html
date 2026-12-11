@@ -432,15 +432,16 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
     </div>
     <div class="sett-section">
       <div class="sett-title">// Mac の Irodori-TTS（自宅サーバー）</div>
-      <div class="sett-sub">Macで動かしている Irodori-TTS-Server のHTTPSのURLを入力すると<br>Macの音声で読み上げます。画面を消しても再生できます。</div>
+      <div class="sett-sub">Macで動かしている speech.cpp または Irodori-TTS-Server のHTTPSのURLを入力すると<br>Macの音声で読み上げます。画面を消しても再生できます。</div>
       <div class="api-status" id="localStatus"></div>
       <input class="api-input" id="localUrlInput" type="url" placeholder="https://（Mac名）.（tailnet名）.ts.net" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-      <input class="api-input" id="localKeyInput" type="password" placeholder="APIキー（IRODORI_API_KEY を設定した場合のみ）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input class="api-input" id="localVoiceInput" type="text" placeholder="声の名前（任意。--add-voice で付けた名前など）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input class="api-input" id="localKeyInput" type="password" placeholder="APIキー（Irodori-TTS-Server で IRODORI_API_KEY を設定した場合のみ）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <div class="api-btns">
         <button class="sett-btn sett-btn-save" onclick="saveLocalServer()">保存して使う</button>
         <button class="sett-btn sett-btn-clear" onclick="clearLocalServer()">クリア</button>
       </div>
-      <div class="sett-note">Mac側では <b>IRODORI_CORS_ORIGINS</b> にこのアプリの配信元を設定してください。iPhoneからはTailscaleを接続した状態で使います。</div>
+      <div class="sett-note">Mac側でこのアプリの配信元からの接続を許可してください（speech.cpp は <b>--cors-origin</b>、Irodori-TTS-Server は <b>IRODORI_CORS_ORIGINS</b>）。iPhoneからはTailscaleを接続した状態で使います。</div>
     </div>
     <div class="sett-section">
       <div class="sett-title">// 省略設定</div>
@@ -1858,11 +1859,16 @@ function setTtsEngine(mode){
   try{localStorage.setItem('yogatari_engine',mode);}catch(e){}
 }
 function currentGVoice(){return _gVoice;}
-// Mac engine: Irodori-TTS-Server (OpenAI-compatible /v1/audio/speech), reached over HTTPS such as Tailscale Serve.
+// Mac engine: an OpenAI-compatible /v1/audio/speech server running Irodori-TTS, reached over HTTPS such as
+// Tailscale Serve. Two servers are supported: speech.cpp (`speech serve`) and Irodori-TTS-Server. They differ in
+// the model id, the voice field and whether /v1/audio/voices exists, so probeLocalServer() detects which one it is.
 let _localUrl=localStorage.getItem('yogatari_local_url')||'';
 let _localKey=localStorage.getItem('yogatari_local_key')||'';
 let _localVoice=localStorage.getItem('yogatari_local_voice')||'';
 let _localVoices=[];
+let _localInfo=null;
+// Fixed seed for the "server default" voice: without a reference voice each request may pick a different speaker.
+const LOCAL_SEED=1234;
 function hasLocalServer(){return /^https?:\/\/\S+$/.test(_localUrl.trim());}
 function useLocalTts(){return _ttsEngine==='local'&&hasLocalServer();}
 // True whenever playback runs through gAudioEl (Google or Mac); false only for Web Speech.
@@ -1881,11 +1887,27 @@ function renderLocalVoiceGroup(){
   const holder=document.createElement('select');holder.innerHTML=localVoiceOptgroupHtml();
   g.parentNode.replaceChild(holder.firstChild,g);
 }
-function loadLocalVoices(){
+// Resolves to {model, voicesApi}. model is the id from /v1/models (speech.cpp: e.g. "irodori-tts-v5-mf",
+// Irodori-TTS-Server: "irodori-tts"). voicesApi is true only on Irodori-TTS-Server, which lists its voices.
+// The result is cached until the settings are saved or cleared; a failed probe is retried on the next call.
+function probeLocalServer(){
   if(!hasLocalServer())return Promise.reject(new Error('URL未設定'));
-  return fetch(localBase()+'/v1/audio/voices',{headers:localHeaders(false),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(10000):undefined})
+  if(_localInfo)return _localInfo;
+  const opt=()=>({headers:localHeaders(false),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(10000):undefined});
+  const p=fetch(localBase()+'/v1/models',opt())
     .then(res=>{if(!res.ok)throw new Error('HTTP '+res.status);return res.json();})
-    .then(d=>{_localVoices=((d&&d.data)||[]).map(v=>v&&v.id).filter(Boolean);renderLocalVoiceGroup();syncVoiceSelect();return _localVoices;});
+    .then(d=>{
+      const model=(d&&d.data&&d.data[0]&&d.data[0].id)||'irodori-tts';
+      return fetch(localBase()+'/v1/audio/voices',opt()).then(r=>r.ok?r.json():null).catch(()=>null).then(v=>{
+        const voicesApi=!!(v&&Array.isArray(v.data));
+        _localVoices=voicesApi?v.data.map(x=>x&&x.id).filter(Boolean):[];
+        renderLocalVoiceGroup();syncVoiceSelect();
+        return {model,voicesApi};
+      });
+    });
+  _localInfo=p;
+  p.catch(()=>{if(_localInfo===p)_localInfo=null;});
+  return p;
 }
 // Reading dictionary helpers
 function loadRdict(){try{return JSON.parse(localStorage.getItem('yogatari_reading_dict')||'[]');}catch(e){return[];}}
@@ -1938,15 +1960,18 @@ async function fetchGoogleAudio(text){
 // Returns a data URI like fetchGoogleAudio so the cache and playback paths stay identical.
 async function fetchLocalAudio(text){
   text=toSpeechText(text);
-  const body={model:'irodori-tts',input:text,response_format:'mp3',speed:Math.max(0.25,Math.min(4.0,getRate()))};
-  if(_localVoice)body.voice=_localVoice;
+  const info=await probeLocalServer();
+  // WAV is the only format both servers return without extra tools (speech.cpp: wav/pcm only).
+  const body={model:info.model,input:text,response_format:'wav',speed:Math.max(0.25,Math.min(4.0,getRate()))};
+  if(info.voicesApi){if(_localVoice)body.voice=_localVoice;else body.irodori={seed:LOCAL_SEED};}
+  else{body.voice=_localVoice||'none';if(!_localVoice)body.seed=LOCAL_SEED;}
   const res=await fetch(localBase()+'/v1/audio/speech',{method:'POST',headers:localHeaders(true),body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
   // Keep "HTTP <status>" in the message: speakIdx() stops on 401/403 by matching it.
   if(!res.ok){const err=await res.json().catch(()=>({}));const m=err&&err.error&&err.error.message;throw new Error('HTTP '+res.status+(m?' '+m:''));}
   const blob=await res.blob();
   return await new Promise((resolve,reject)=>{
     const r=new FileReader();
-    r.onload=()=>resolve(String(r.result).replace(/^data:[^;,]*/,'data:audio/mpeg'));
+    r.onload=()=>resolve(String(r.result).replace(/^data:[^;,]*/,'data:audio/wav'));
     r.onerror=()=>reject(new Error('音声データを読み込めませんでした'));
     r.readAsDataURL(blob);
   });
@@ -2103,7 +2128,8 @@ function initSettings(){
   })();
   if(_gApiKey){document.getElementById('apiKeyInput').value=_gApiKey;}
   if(_localUrl){document.getElementById('localUrlInput').value=_localUrl;document.getElementById('localKeyInput').value=_localKey;}
-  renderLocalVoiceGroup();if(hasLocalServer())loadLocalVoices().catch(()=>{});
+  document.getElementById('localVoiceInput').value=_localVoice;
+  renderLocalVoiceGroup();if(hasLocalServer())probeLocalServer().catch(()=>{});
   initRdict();
   syncVoiceSelect();updModeDisplay();updStepperState();updUsageDisplay();
   _voiceUiReady=true;
@@ -2161,19 +2187,20 @@ function clearApiKey(){
 function saveLocalServer(){
   const url=document.getElementById('localUrlInput').value.trim();
   const key=document.getElementById('localKeyInput').value.trim();
+  const voice=document.getElementById('localVoiceInput').value.trim();
   if(!/^https?:\/\/\S+$/.test(url)){showApiStatus('ng','URLの形式が正しくありません（https://…）','localStatus');return;}
   // An https page cannot fetch an http URL (mixed content), so iPhone needs an HTTPS endpoint.
   if(location.protocol==='https:'&&url.indexOf('http:')===0){showApiStatus('ng','HTTPSのURLが必要です（Tailscale Serve などで発行）','localStatus');return;}
-  _localUrl=url;_localKey=key;
-  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);
-  clearPrefetchCache();
+  _localUrl=url;_localKey=key;_localVoice=voice;_localInfo=null;
+  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);localStorage.setItem('yogatari_local_voice',_localVoice);
+  clearPrefetchCache();renderLocalVoiceGroup();
   setTtsEngine('local');syncVoiceSelect();
   showApiStatus('ok','接続を確認しています…','localStatus');updModeDisplay();updStepperState();updUsageWarnBar();
-  loadLocalVoices().then(list=>{showApiStatus('ok','✓ 接続できました — Macの音声が有効です（声 '+list.length+'件）','localStatus');toast('Macの音声を設定しました');})
+  probeLocalServer().then(info=>{showApiStatus('ok','✓ 接続できました — '+info.model+(info.voicesApi?'（声 '+_localVoices.length+'件）':''),'localStatus');toast('Macの音声を設定しました');})
     .catch(e=>{showApiStatus('ng','接続できません（'+String(e.message||'').slice(0,40)+'）— URL・CORS・Macの起動・Tailscaleを確認','localStatus');});
 }
 function clearLocalServer(){
-  _localUrl='';_localKey='';_localVoices=[];
+  _localUrl='';_localKey='';_localVoices=[];_localInfo=null;
   localStorage.removeItem('yogatari_local_url');localStorage.removeItem('yogatari_local_key');
   document.getElementById('localUrlInput').value='';document.getElementById('localKeyInput').value='';
   clearPrefetchCache();renderLocalVoiceGroup();
@@ -2667,6 +2694,7 @@ function onGVoiceChange(){
     setTtsEngine('device');
   }else if(sel.value.indexOf('local:')===0){
     _localVoice=sel.value.slice(6);localStorage.setItem('yogatari_local_voice',_localVoice);
+    const lvi=document.getElementById('localVoiceInput');if(lvi)lvi.value=_localVoice;
     setTtsEngine('local');
     if(!hasLocalServer())toast('MacのURLを保存するとMacの音声になります');
   }else{
