@@ -1908,9 +1908,15 @@ function probeLocalServer(){
       // duration_scale when it is listed. Irodori-TTS-Server lists no options and never gets it.
       const opts=(m0.speech&&Array.isArray(m0.speech.options))?m0.speech.options:[];
       const durationScale=opts.some(o=>o&&o.name==='duration_scale');
+      // speech.cpp has no voices endpoint but lists the voices of each model (those added with --add-voice
+      // and the built-in "none") in /v1/models, under speech.voices and the choices of the voice option.
+      const named=[];
+      const addName=n=>{if(typeof n==='string'&&n&&n!=='none'&&named.indexOf(n)<0)named.push(n);};
+      if(m0.speech&&Array.isArray(m0.speech.voices))m0.speech.voices.forEach(v=>addName(v&&v.name));
+      opts.forEach(o=>{if(o&&o.name==='voice'&&Array.isArray(o.choices))o.choices.forEach(addName);});
       return fetch(localBase()+'/v1/audio/voices',opt()).then(r=>r.ok?r.json():null).catch(()=>null).then(v=>{
         const voicesApi=!!(v&&Array.isArray(v.data));
-        _localVoices=voicesApi?v.data.map(x=>x&&x.id).filter(Boolean):[];
+        _localVoices=voicesApi?v.data.map(x=>x&&x.id).filter(Boolean):named;
         renderLocalVoiceGroup();syncVoiceSelect();
         return {model,voicesApi,durationScale};
       });
