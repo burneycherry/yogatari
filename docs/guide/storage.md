@@ -13,12 +13,13 @@
 | `yogatari_gvoice` | 選択中のGoogle TTS音声名 |
 | `yogatari_engine` | 再生エンジンの選択（`'google'` / `'device'` / `'local'`）。未設定時はAPIキーの有無から導出する |
 | `yogatari_local_url` | Mac の Irodori-TTS サーバー（speech.cpp / Irodori-TTS-Server）のURL（HTTPS） |
-| `yogatari_local_key` | Irodori-TTS-Server のAPIキー（`IRODORI_API_KEY`。未設定なら空） |
+| `yogatari_local_key` | Irodori-TTS-Server のAPIキー（`IRODORI_API_KEY`。未設定なら空）。`yogatari_gkey` と同じくバックアップの対象外 |
 | `yogatari_local_voice` | 選択中または手入力したMacの声の名前（空ならサーバー既定の声） |
 | `yogatari_stats` | 読書統計（日数・作品数・話数・秒数） |
 | `yogatari_usage_<年>_<月>_<カテゴリ>` | Google TTS月間使用文字数 |
 | `yogatari_proxy_hist` | プロキシ選択履歴 |
-| `yogatari_rate` / `yogatari_pitch` | 読み上げ速度・ピッチ |
+| `yogatari_rate` / `yogatari_pitch` | 読み上げ速度・ピッチ（最後に使った値。エンジン別の値が無いときの初期値にもなる） |
+| `yogatari_rate_by_engine` | エンジン別の速度・ピッチ。`{"device":{"rate":1.1,"pitch":1.0},"google":{…},"local":{…}}`。キーは実際に使われるエンジン（`rateEngine()`）で、エンジン切替時に切替前の値を保存し、切替先の値を読み込む |
 | `yogatari_reading_dict` / `yogatari_rdict_on` | 読み間違い辞書とそのON/OFF |
 | `yogatari_ssml_dialogue` | **廃止（読み込まない）**。旧・会話文ピッチ（SSML）のON/OFF。機能削除後も既存端末には残り、バックアップにも含まれるが削除はしない |
 | `yogatari_bg` | 背景エフェクトのON/OFF |

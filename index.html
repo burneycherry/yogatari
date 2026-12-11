@@ -1857,6 +1857,7 @@ function useGoogleTts(){return _ttsEngine==='google'&&hasGoogleKey();}
 function setTtsEngine(mode){
   _ttsEngine=mode;
   try{localStorage.setItem('yogatari_engine',mode);}catch(e){}
+  applyEngineRate();
 }
 function currentGVoice(){return _gVoice;}
 // Mac engine: an OpenAI-compatible /v1/audio/speech server running Irodori-TTS, reached over HTTPS such as
@@ -2550,7 +2551,7 @@ function backupData(){
   const data={};
   for(let i=0;i<localStorage.length;i++){
     const key=localStorage.key(i);
-    if(key&&key.startsWith('yogatari_')&&key!=='yogatari_gkey') data[key]=localStorage.getItem(key);
+    if(key&&key.startsWith('yogatari_')&&key!=='yogatari_gkey'&&key!=='yogatari_local_key') data[key]=localStorage.getItem(key);
   }
   const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
@@ -2572,7 +2573,7 @@ function restoreData(){
         const data=JSON.parse(ev.target.result);
         let count=0;
         for(const key of Object.keys(data)){
-          if(key.startsWith('yogatari_')&&key!=='yogatari_gkey'){localStorage.setItem(key,data[key]);count++;}
+          if(key.startsWith('yogatari_')&&key!=='yogatari_gkey'&&key!=='yogatari_local_key'){localStorage.setItem(key,data[key]);count++;}
         }
         toast('リストア完了（'+count+'件）');
         setTimeout(()=>location.reload(),1200);
@@ -2683,9 +2684,33 @@ let _rate=parseFloat(localStorage.getItem('yogatari_rate'))||1.1;
 let _pitch=parseFloat(localStorage.getItem('yogatari_pitch'))||1.0;
 const RATE_MIN=0.5,RATE_MAX=2.5,RATE_STEP=0.1;
 const PITCH_MIN=0.5,PITCH_MAX=2.0,PITCH_STEP=0.1;
-function stepRate(dir){_rate=Math.round(Math.min(RATE_MAX,Math.max(RATE_MIN,_rate+dir*RATE_STEP))*10)/10;document.getElementById('vRate').textContent=_rate.toFixed(1)+'×';localStorage.setItem('yogatari_rate',_rate);}
-function stepPitch(dir){_pitch=Math.round(Math.min(PITCH_MAX,Math.max(PITCH_MIN,_pitch+dir*PITCH_STEP))*10)/10;document.getElementById('vPitch').textContent=_pitch.toFixed(1);localStorage.setItem('yogatari_pitch',_pitch);}
+function stepRate(dir){_rate=Math.round(Math.min(RATE_MAX,Math.max(RATE_MIN,_rate+dir*RATE_STEP))*10)/10;document.getElementById('vRate').textContent=_rate.toFixed(1)+'×';localStorage.setItem('yogatari_rate',_rate);saveEngineRate();}
+function stepPitch(dir){_pitch=Math.round(Math.min(PITCH_MAX,Math.max(PITCH_MIN,_pitch+dir*PITCH_STEP))*10)/10;document.getElementById('vPitch').textContent=_pitch.toFixed(1);localStorage.setItem('yogatari_pitch',_pitch);saveEngineRate();}
 function getRate(){return _rate;}
+// Speed and pitch are remembered per engine (device / google / local), since the same number sounds
+// different on each. yogatari_rate / yogatari_pitch keep holding the last values used; an engine with
+// nothing saved yet starts from the current values.
+// _rateEngine is the engine whose values _rate / _pitch currently hold, so leaving it saves them under that engine.
+let _rateEngine=null;
+function rateEngine(){return useLocalTts()?'local':useGoogleTts()?'google':'device';}
+function loadEngineRates(){try{const m=JSON.parse(localStorage.getItem('yogatari_rate_by_engine')||'{}');return (m&&typeof m==='object')?m:{};}catch(e){return {};}}
+function saveEngineRate(){const m=loadEngineRates();m[_rateEngine||rateEngine()]={rate:_rate,pitch:_pitch};try{localStorage.setItem('yogatari_rate_by_engine',JSON.stringify(m));}catch(e){}}
+function applyEngineRate(){
+  const next=rateEngine();
+  if(_rateEngine===next)return;
+  if(_rateEngine)saveEngineRate();
+  _rateEngine=next;
+  const e=loadEngineRates()[next];
+  if(e){
+    const r=parseFloat(e.rate),pt=parseFloat(e.pitch);
+    if(r>=RATE_MIN&&r<=RATE_MAX)_rate=r;
+    if(pt>=PITCH_MIN&&pt<=PITCH_MAX)_pitch=pt;
+    try{localStorage.setItem('yogatari_rate',_rate);localStorage.setItem('yogatari_pitch',_pitch);}catch(err){}
+  }
+  const vr=document.getElementById('vRate');if(vr)vr.textContent=_rate.toFixed(1)+'×';
+  const vp=document.getElementById('vPitch');if(vp)vp.textContent=_pitch.toFixed(1);
+}
+applyEngineRate();
 function getPitch(){return _pitch;}
 function onGVoiceChange(){
   const sel=document.getElementById('googleVoiceSel');if(!sel||!sel.value)return;
