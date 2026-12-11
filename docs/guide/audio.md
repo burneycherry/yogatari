@@ -26,7 +26,9 @@
 
 - Macへの接続はHTTPSが必須（HTTPSのページから `http://` へは混在コンテンツとして遮断される）。Tailscale Serveで発行したURLを想定する
 - サーバー側でアプリの配信元を許可する必要がある（speech.cpp は `--cors-origin`、Irodori-TTS-Server は `IRODORI_CORS_ORIGINS`）。APIキーが保存されていれば `Authorization: Bearer` で送る（Irodori-TTS-Server の `IRODORI_API_KEY`。speech.cpp には認証機能が無い）
-- `fetchLocalAudio()` のエラーメッセージは `HTTP <status>` で始める。`speakIdx()` が401/403を文字列照合して再生を止めるため
+- `fetchLocalAudio()` のエラーメッセージは `HTTP <status>` で始める。`speakIdx()` が401/403（Macでは400/404/422も）を文字列照合して再生を止めるため。未登録の声や違うモデルは再試行しても直らず、2秒ごとにエラーを出し続けていた
+- Macではピッチを送らないため、Mac選択時はピッチの調整ボタンのみ無効にする（`updStepperState()`、`#pitchRow`）。速度は送る
+- 見張りタイマー（`startWatchdog()`）は約4文字/秒×速度で読み終わりを見積もるが、ゆっくり話すMacの声はこれを超えうる。発火時に `gAudioEl` の再生位置が設定時より進んでいて末尾に達していなければ、残り時間＋余裕で掛け直し、段落の読み直しをしない。再生位置が止まっている場合（iOSのセッション喪失など）は従来どおり読み直す
 
 サイレント音声ループ（`<audio id="silentLoopEl">`）はセグメント間の無音区間を埋めるために使われる。Androidではこれに加えて、ページがオーディオフォーカスを保持し続けるための役割を持つ（下記「Androidバックグラウンド再生の実測挙動」参照）。
 

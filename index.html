@@ -226,9 +226,9 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
 .filter-toggle.off{background:#0d0d0d;border-color:#302618;color:#564838}
 .filter-always{padding:8px 10px;background:#0d0d0d;border:1px solid #302618;border-radius:8px;margin-bottom:12px}
 .filter-always-item{font-family:'Courier New',Consolas,monospace;font-size:10px;color:#564838;padding:3px 0;line-height:1.6}
-.stepper-grid.disabled .st-btn{opacity:0.25;pointer-events:none}
-.stepper-grid.disabled .st-val{opacity:0.25}
-.stepper-grid.disabled .st-label{opacity:0.25}
+.stepper-grid.disabled .st-btn,.stepper-row.disabled .st-btn{opacity:0.25;pointer-events:none}
+.stepper-grid.disabled .st-val,.stepper-row.disabled .st-val{opacity:0.25}
+.stepper-grid.disabled .st-label,.stepper-row.disabled .st-label{opacity:0.25}
 .chirp-warn{display:none;align-items:center;gap:8px;padding:8px 12px;background:rgba(139,90,0,0.18);border:1px solid rgba(200,153,30,0.35);border-radius:8px;font-family:'Courier New',Consolas,monospace;font-size:10px;color:#c8991e;line-height:1.6;margin-bottom:8px}
 .chirp-warn.show{display:flex}
 .sleep-overlay{position:fixed;inset:0;background:#000;z-index:9999;display:none;align-items:center;justify-content:center;flex-direction:column;gap:16px}
@@ -498,6 +498,7 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
 </div>
 <div class="ctrl-bar">
   <div class="chirp-warn" id="chirpWarnCtrl">⚠ Chirp 3 HD：速度・ピッチ調整は無効です</div>
+  <div class="chirp-warn" id="pitchWarnCtrl">⚠ Macの音声：ピッチ調整は無効です</div>
   <div class="stepper-grid" id="stepperGrid">
     <div class="stepper-row">
       <span class="st-label">速度</span>
@@ -505,7 +506,7 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
       <span class="st-val" id="vRate">1.1×</span>
       <button class="st-btn" onclick="stepRate(1)">＋</button>
     </div>
-    <div class="stepper-row">
+    <div class="stepper-row" id="pitchRow">
       <span class="st-label">ピッチ</span>
       <button class="st-btn" onclick="stepPitch(-1)">－</button>
       <span class="st-val" id="vPitch">1.0</span>
@@ -2147,7 +2148,19 @@ function startWatchdog(rate,isGoogle=false){
   const estimatedSpeechMs=segLen/(rate*4)*1000;
   const bufferMs=isGoogle?12000:5000;const minMs=isGoogle?5000:2000;
   const ms=Math.min(Math.max(estimatedSpeechMs+bufferMs,minMs),180000);
-  watchdog=setTimeout(()=>{if(!playing)return;_busy=false;if(isGoogle){stopGoogleAudio();speakIdx(idx);}else if(!SS.speaking&&!SS.pending){SS.cancel();speakIdx(idx);}},ms);
+  // The estimate assumes about 4 characters a second; slow voices (Mac Irodori-TTS with duration_scale)
+  // can outlast it. While gAudioEl's clock has moved since the timer was armed and the audio has not
+  // reached its end, the segment is healthy, so the timer is re-armed for the remaining time instead
+  // of restarting the segment. A frozen clock (lost iOS session) still falls through to the restart.
+  const arm=(delay)=>{
+    const el0=isGoogle?getAudioEl():null;const t0=el0?el0.currentTime:0;
+    watchdog=setTimeout(()=>{
+      if(!playing)return;
+      if(isGoogle){const el=getAudioEl();if(el&&!el.paused&&!el.ended&&el.currentTime>t0&&isFinite(el.duration)&&el.currentTime<el.duration){const left=(el.duration-el.currentTime)/(el.playbackRate||1)*1000;arm(Math.min(left+bufferMs,180000));return;}}
+      _busy=false;if(isGoogle){stopGoogleAudio();speakIdx(idx);}else if(!SS.speaking&&!SS.pending){SS.cancel();speakIdx(idx);}
+    },delay);
+  };
+  arm(ms);
 }
 function clearWatchdog(){if(watchdog){clearTimeout(watchdog);watchdog=null;}}
 function startPlay(){
@@ -2267,7 +2280,7 @@ function clearApiKey(){
   // Only leave the Google engine; a listener on the Mac voice keeps it.
   if(_ttsEngine==='google'){setTtsEngine('device');syncVoiceSelect();showApiStatus('ng','クリアしました — 端末内蔵音声に戻ります');toast('端末内蔵音声に戻しました');}
   else{showApiStatus('ng','クリアしました');toast('APIキーをクリアしました');}
-  updModeDisplay();updUsageWarnBar();
+  updModeDisplay();updStepperState();updUsageWarnBar();
 }
 function saveLocalServer(){
   const url=document.getElementById('localUrlInput').value.trim();
@@ -2618,7 +2631,10 @@ function USAGE_WARN(){return getVoiceLimits().warn;}
 function USAGE_LIMIT(){return getVoiceLimits().free;}
 function voiceCategory(){if(_gVoice.includes('Chirp3'))return 'chirp3';if(_gVoice.includes('Neural2'))return 'neural2';return 'standard';}
 function isChirp3(){return useGoogleTts()&&_gVoice.includes('Chirp3');}
-function updStepperState(){var grid=document.getElementById('stepperGrid');var warn=document.getElementById('chirpWarnCtrl');var warnSett=document.getElementById('chirpWarn');var chirp=isChirp3();if(grid)grid.classList.toggle('disabled',chirp);if(warn)warn.classList.toggle('show',chirp);if(warnSett)warnSett.classList.toggle('show',chirp);}
+function updStepperState(){var grid=document.getElementById('stepperGrid');var warn=document.getElementById('chirpWarnCtrl');var warnSett=document.getElementById('chirpWarn');var chirp=isChirp3();if(grid)grid.classList.toggle('disabled',chirp);if(warn)warn.classList.toggle('show',chirp);if(warnSett)warnSett.classList.toggle('show',chirp);
+  // The Mac server takes a speed but no pitch, so only the pitch stepper is disabled there.
+  var noPitch=!chirp&&useLocalTts();var pRow=document.getElementById('pitchRow');var pWarn=document.getElementById('pitchWarnCtrl');
+  if(pRow)pRow.classList.toggle('disabled',noPitch);if(pWarn)pWarn.classList.toggle('show',noPitch);}
 function usageKey(cat){const d=new Date();const c=cat||voiceCategory();return 'yogatari_usage_'+d.getFullYear()+'_'+(d.getMonth()+1)+'_'+c;}
 function getUsage(cat){
   const c=cat||(typeof voiceCategory==='function'?voiceCategory():'standard');

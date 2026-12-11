@@ -52,14 +52,14 @@
 | `queue` | バッチ・キュー再生用の章URL配列 |
 | `selVoice` | 選択中のWeb Speech API音声 |
 | `_gApiKey` | Google Cloud TTS APIキー。**キーの有無であり、再生エンジンの判定ではない** |
-| `_ttsEngine` | 再生エンジン（`'google'` / `'device'`）。`yogatari_engine` と同期 |
-| `_prefetchCache` | Google TTS音声BLOBのキャッシュMap |
+| `_ttsEngine` | 再生エンジン（`'google'` / `'device'` / `'local'`）。`yogatari_engine` と同期。`'local'` はMacのIrodori-TTSサーバー |
+| `_prefetchCache` | Google TTS・Macの音声（data URI）のキャッシュMap |
 | `currentChapterTitle` / `currentNovelTitle` | 表示中のメタデータ |
 | `nextUrl` / `prevUrl` | 章間ナビゲーション |
 | `APP_VER` | アプリバージョン。`<title>` と `<span class="ver">` に同期。バージョン管理プロトコル実行時のみ更新する |
 | `DATA_VERSION` | **未導入**。localStorageの破壊的変更を行う際に導入する想定（「後方互換性」参照） |
 
-再生経路の判定には `useGoogleTts()`（`_ttsEngine === 'google' && hasGoogleKey()`）を使う。`hasGoogleKey()` は「APIキーが保存されているか」の判定にのみ使う。
+再生経路（`gAudioEl` を使うか、Web Speechか）の判定には `useAudioTts()`（`useGoogleTts() || useLocalTts()`）を使う。`useGoogleTts()`（`_ttsEngine === 'google' && hasGoogleKey()`）はGoogle固有の処理（使用量・Chirp3）に、`useLocalTts()` はMac固有の処理にのみ使う。`hasGoogleKey()` は「APIキーが保存されているか」の判定にのみ使う。
 
 ---
 
