@@ -353,6 +353,9 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
         <optgroup id="deviceVoiceGroup" label="── 端末内蔵音声  無料（画面を消すと停止）──">
           <option value="device:-1">端末内蔵音声</option>
         </optgroup>
+        <optgroup id="localVoiceGroup" label="── Mac（Irodori-TTS）  無料 ──">
+          <option value="local:">サーバー既定の声</option>
+        </optgroup>
         <optgroup label="── Chirp 3 HD  月100万文字無料（最高品質）※速度無効 ──">
           <option value="ja-JP-Chirp3-HD-Achernar">Chirp3-HD-Achernar（女性）</option>
           <option value="ja-JP-Chirp3-HD-Aoede">Chirp3-HD-Aoede（女性）</option>
@@ -404,8 +407,9 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
         </optgroup>
       </select>
       <button class="test-voice-btn" onclick="testVoice()" id="testVoiceBtn">🔊 この声を試聴する</button>
-      <div class="sett-note warn" id="bgWarnNote">⚠ <b>端末内蔵の音声では画面を消すと停止します</b><br>現在この音声で読み上げています。iPhone・Androidとも端末側の仕様のため、アプリ側では回避できません。<br>画面を消したまま聴くにはGoogle TTSの設定が必要です。</div>
+      <div class="sett-note warn" id="bgWarnNote">⚠ <b>端末内蔵の音声では画面を消すと停止します</b><br>現在この音声で読み上げています。iPhone・Androidとも端末側の仕様のため、アプリ側では回避できません。<br>画面を消したまま聴くにはGoogle TTSまたはMacの設定が必要です。</div>
       <div class="sett-note warn" id="gvKeyNote">⚠ Googleの音声を使うには、下の「Google Cloud TTS」でAPIキーを保存してください。保存するまでは端末内蔵音声で読み上げます。</div>
+      <div class="sett-note warn" id="localUrlNote">⚠ Macの音声を使うには、下の「Mac の Irodori-TTS」でURLを保存してください。保存するまでは端末内蔵音声で読み上げます。</div>
       <div class="chirp-warn" id="chirpWarn">⚠ Chirp 3 HD は速度・ピッチ調整が非対応です。<br>コントロールバーの速度・ピッチスライダーは無効になります。</div>
     </div>
     <div class="sett-section">
@@ -425,6 +429,18 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
         <button class="sett-btn sett-btn-save" onclick="saveApiKey()">保存して使う</button>
         <button class="sett-btn sett-btn-clear" onclick="clearApiKey()">クリア</button>
       </div>
+    </div>
+    <div class="sett-section">
+      <div class="sett-title">// Mac の Irodori-TTS（自宅サーバー）</div>
+      <div class="sett-sub">Macで動かしている Irodori-TTS-Server のHTTPSのURLを入力すると<br>Macの音声で読み上げます。画面を消しても再生できます。</div>
+      <div class="api-status" id="localStatus"></div>
+      <input class="api-input" id="localUrlInput" type="url" placeholder="https://（Mac名）.（tailnet名）.ts.net" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input class="api-input" id="localKeyInput" type="password" placeholder="APIキー（IRODORI_API_KEY を設定した場合のみ）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <div class="api-btns">
+        <button class="sett-btn sett-btn-save" onclick="saveLocalServer()">保存して使う</button>
+        <button class="sett-btn sett-btn-clear" onclick="clearLocalServer()">クリア</button>
+      </div>
+      <div class="sett-note">Mac側では <b>IRODORI_CORS_ORIGINS</b> にこのアプリの配信元を設定してください。iPhoneからはTailscaleを接続した状態で使います。</div>
     </div>
     <div class="sett-section">
       <div class="sett-title">// 省略設定</div>
@@ -546,7 +562,7 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
         ⚠️ <b>端末内蔵の音声では画面を消すと停止します</b><br><br>
         設定タブの「// 再生音声を選ぶ」で<b>端末内蔵音声</b>を選んでいるときは、端末に搭載された音声で読み上げます（APIキー未設定のときも同じです）。<br><br>
         この音声は画面を消すと読み上げが止まります。iPhone・Androidとも端末側の仕様で、アプリ側では回避できません。<br><br>
-        画面を消したまま聴きたい場合は、下記の「Google TTS 高品質音声」を設定し、「// 再生音声を選ぶ」でGoogle音声を選んでください。
+        画面を消したまま聴きたい場合は、下記の「Google TTS 高品質音声」または設定タブの「Mac の Irodori-TTS」を設定し、「// 再生音声を選ぶ」でGoogle音声かMacの声を選んでください。
       </div>
       <h3>// Google TTS 高品質音声（任意）</h3>
       <div class="rdm-step"><div class="rdm-step-num">1</div><div class="rdm-step-txt"><b>Google Cloud Consoleを開く</b><br><span style="font-family:'Courier New',Consolas,monospace;font-size:10px;color:#c8991e">console.cloud.google.com</span></div></div>
@@ -698,9 +714,9 @@ const SESSION_STALL_MS = 4000;
 // currentTime on an element that already holds data is therefore the sole observable
 // symptom. Normal backgrounding keeps the clock running, so healthy playback cannot trip it.
 function checkAudioProgress() {
-  // Only the Google TTS path drives gAudioEl. In Web Speech mode the element can sit paused
+  // Only the Google / Mac TTS paths drive gAudioEl. In Web Speech mode the element can sit paused
   // with a loaded src, whose frozen currentTime would look exactly like a lost session.
-  if (!useGoogleTts()) { _progressAt = 0; return; }
+  if (!useAudioTts()) { _progressAt = 0; return; }
   if (!playing || _busy || _audioSessionLost) { _progressAt = 0; return; }
   const el = getAudioEl();
   if (!el || el.ended || el.readyState < 3) { _progressAt = 0; return; }
@@ -1815,7 +1831,7 @@ function prefetchNextChapter(url){
     const page=extractPage(html,url);
     _nextPageCache={url,page};
     if(myGeneration===_prefetchGeneration&&(!nextUrl||nextUrl!==url)){nextUrl=url;const bNextEl=document.getElementById('bNext');if(bNextEl)bNextEl.disabled=false;}
-    if(useGoogleTts()&&page.text){const nextSegs=splitText(page.text);if(nextSegs.length>0){_nextAudioCache=[];for(let k=0;k<Math.min(2,nextSegs.length);k++){_nextAudioCache.push({idx:k,promise:fetchGoogleAudio(nextSegs[k])});}}}
+    if(useAudioTts()&&page.text){const nextSegs=splitText(page.text);if(nextSegs.length>0){_nextAudioCache=[];for(let k=0;k<Math.min(2,nextSegs.length);k++){_nextAudioCache.push({idx:k,promise:fetchTtsAudio(nextSegs[k])});}}}
     return page;
   }).catch(e=>{if(myGeneration===_prefetchGeneration)_nextErrCache={url,error:e,at:Date.now()};return null;})};
 }
@@ -1842,6 +1858,35 @@ function setTtsEngine(mode){
   try{localStorage.setItem('yogatari_engine',mode);}catch(e){}
 }
 function currentGVoice(){return _gVoice;}
+// Mac engine: Irodori-TTS-Server (OpenAI-compatible /v1/audio/speech), reached over HTTPS such as Tailscale Serve.
+let _localUrl=localStorage.getItem('yogatari_local_url')||'';
+let _localKey=localStorage.getItem('yogatari_local_key')||'';
+let _localVoice=localStorage.getItem('yogatari_local_voice')||'';
+let _localVoices=[];
+function hasLocalServer(){return /^https?:\/\/\S+$/.test(_localUrl.trim());}
+function useLocalTts(){return _ttsEngine==='local'&&hasLocalServer();}
+// True whenever playback runs through gAudioEl (Google or Mac); false only for Web Speech.
+function useAudioTts(){return useGoogleTts()||useLocalTts();}
+function fetchTtsAudio(text){return useLocalTts()?fetchLocalAudio(text):fetchGoogleAudio(text);}
+function localBase(){return _localUrl.trim().replace(/\/+$/,'');}
+function localHeaders(json){const h={};if(json)h['Content-Type']='application/json';if(_localKey.trim())h['Authorization']='Bearer '+_localKey.trim();return h;}
+function localVoiceOptgroupHtml(){
+  const ids=_localVoices.slice();if(_localVoice&&ids.indexOf(_localVoice)<0)ids.unshift(_localVoice);
+  let h='<option value="local:">サーバー既定の声</option>';
+  for(const id of ids){const v=esc(id).replace(/"/g,'&quot;');h+='<option value="local:'+v+'">'+v+'</option>';}
+  return '<optgroup id="localVoiceGroup" label="── Mac（Irodori-TTS）  無料 ──">'+h+'</optgroup>';
+}
+function renderLocalVoiceGroup(){
+  const g=document.getElementById('localVoiceGroup');if(!g)return;
+  const holder=document.createElement('select');holder.innerHTML=localVoiceOptgroupHtml();
+  g.parentNode.replaceChild(holder.firstChild,g);
+}
+function loadLocalVoices(){
+  if(!hasLocalServer())return Promise.reject(new Error('URL未設定'));
+  return fetch(localBase()+'/v1/audio/voices',{headers:localHeaders(false),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(10000):undefined})
+    .then(res=>{if(!res.ok)throw new Error('HTTP '+res.status);return res.json();})
+    .then(d=>{_localVoices=((d&&d.data)||[]).map(v=>v&&v.id).filter(Boolean);renderLocalVoiceGroup();syncVoiceSelect();return _localVoices;});
+}
 // Reading dictionary helpers
 function loadRdict(){try{return JSON.parse(localStorage.getItem('yogatari_reading_dict')||'[]');}catch(e){return[];}}
 function saveRdict(a){try{localStorage.setItem('yogatari_reading_dict',JSON.stringify(a));}catch(e){}}
@@ -1890,9 +1935,25 @@ async function fetchGoogleAudio(text){
   addUsage(billedChars,cat);
   return 'data:audio/mp3;base64,'+data.audioContent;
 }
-function getAudioCached(i){if(!_prefetchCache.has(i)){if(i<segs.length)_prefetchCache.set(i,fetchGoogleAudio(segs[i]));}return _prefetchCache.get(i);}
+// Returns a data URI like fetchGoogleAudio so the cache and playback paths stay identical.
+async function fetchLocalAudio(text){
+  text=toSpeechText(text);
+  const body={model:'irodori-tts',input:text,response_format:'mp3',speed:Math.max(0.25,Math.min(4.0,getRate()))};
+  if(_localVoice)body.voice=_localVoice;
+  const res=await fetch(localBase()+'/v1/audio/speech',{method:'POST',headers:localHeaders(true),body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
+  // Keep "HTTP <status>" in the message: speakIdx() stops on 401/403 by matching it.
+  if(!res.ok){const err=await res.json().catch(()=>({}));const m=err&&err.error&&err.error.message;throw new Error('HTTP '+res.status+(m?' '+m:''));}
+  const blob=await res.blob();
+  return await new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onload=()=>resolve(String(r.result).replace(/^data:[^;,]*/,'data:audio/mpeg'));
+    r.onerror=()=>reject(new Error('音声データを読み込めませんでした'));
+    r.readAsDataURL(blob);
+  });
+}
+function getAudioCached(i){if(!_prefetchCache.has(i)){if(i<segs.length)_prefetchCache.set(i,fetchTtsAudio(segs[i]));}return _prefetchCache.get(i);}
 function evictCache(currentIdx){for(const key of _prefetchCache.keys()){if(key<currentIdx-1||key>currentIdx+2)_prefetchCache.delete(key);}}
-function prefetchNext(i){if(!useGoogleTts()||isOverLimit())return;if(i+1<segs.length&&!_prefetchCache.has(i+1))getAudioCached(i+1);}
+function prefetchNext(i){if(!useAudioTts()||isOverLimit())return;if(i+1<segs.length&&!_prefetchCache.has(i+1))getAudioCached(i+1);}
 function clearPrefetchCache(){_prefetchCache.clear();}
 function stopGoogleAudio(){const el=getAudioEl();if(el){el.onended=null;el.onerror=null;el.pause();}}
 function stopGoogleAudioFull(){const el=getAudioEl();if(el){el.onended=null;el.onerror=null;el.pause();el.src='';}}
@@ -1900,7 +1961,7 @@ let _skipLabel=null;
 function skipSec(sec){
   if(!playing||!segs.length)return;
   const el=getAudioEl();
-  if(useGoogleTts()&&el&&el.src&&!el.paused){const newTime=Math.max(0,el.currentTime+sec);if(newTime<el.duration)el.currentTime=newTime;else{if(sec>0)nextSeg();else prevSeg();}}
+  if(useAudioTts()&&el&&el.src&&!el.paused){const newTime=Math.max(0,el.currentTime+sec);if(newTime<el.duration)el.currentTime=newTime;else{if(sec>0)nextSeg();else prevSeg();}}
   else{if(sec>0)nextSeg();else prevSeg();}
   showSkipLabel(sec>0?'+'+Math.abs(sec)+'秒':'-'+Math.abs(sec)+'秒');
 }
@@ -1926,7 +1987,7 @@ function nextSent(){if(!segs.length||!playing)return;const sents=splitSentences(
 function playSentence(si){
   const sents=splitSentences(segs[idx]);if(!sents[si])return;
   _busy=false;clearWatchdog();SS.cancel();stopGoogleAudio();
-  if(useGoogleTts()){_busy=true;const el=getAudioEl();fetchGoogleAudio(sents[si]).then(src=>{_busy=false;if(!playing)return;el.onended=()=>{clearWatchdog();if(!playing)return;_sentIdx += 1;if(_sentIdx>=sents.length){_sentIdx=-1;speakIdx(idx+1);}else playSentence(_sentIdx);};el.src=src;el.play().catch(()=>{_busy=false;});}).catch(()=>{_busy=false;});}
+  if(useAudioTts()){_busy=true;const el=getAudioEl();fetchTtsAudio(sents[si]).then(src=>{_busy=false;if(!playing)return;el.onended=()=>{clearWatchdog();if(!playing)return;_sentIdx += 1;if(_sentIdx>=sents.length){_sentIdx=-1;speakIdx(idx+1);}else playSentence(_sentIdx);};el.src=src;el.play().catch(()=>{_busy=false;});}).catch(()=>{_busy=false;});}
   else{const utt=new SpeechSynthesisUtterance(toSpeechText(sents[si],true));if(selVoice)utt.voice=selVoice;utt.rate=getRate();utt.pitch=getPitch();utt.lang='ja-JP';utt.onend=()=>{if(!playing)return;_sentIdx += 1;if(_sentIdx>=sents.length){_sentIdx=-1;speakIdx(idx+1);}else playSentence(_sentIdx);};SS.speak(utt);}
 }
 function speakIdx(i){
@@ -1941,7 +2002,7 @@ function speakIdx(i){
   idx=i;updHighlight();updProg();
   if(i%5===0)saveBookmarkCurrent(i);
   msSetState('playing');
-  if(useGoogleTts() && !isOverLimit()){
+  if(useAudioTts() && !isOverLimit()){
     SS.cancel();_busy=true;evictCache(i);
     getAudioCached(i).then(audioSrc=>{
       _busy=false;if(!playing)return;stopGoogleAudio();const el=getAudioEl();
@@ -1958,7 +2019,7 @@ function speakIdx(i){
       startWatchdog(getRate(),true);prefetchNext(i);
     }).catch(e=>{
       _busy=false;_prefetchCache.delete(i);if(!playing)return;
-      const msg=(e.message||'Google TTSエラー').slice(0,60);
+      const msg=(e.message||(useLocalTts()?'Macの読み上げエラー':'Google TTSエラー')).slice(0,60);
       if(msg.includes('98%')){setTimeout(()=>{if(playing)speakIdx(idx);},100);return;}
       if(/too long/i.test(msg)){setTimeout(()=>{if(playing)speakIdx(idx+1);},100);return;}
       toast('⚠ '+msg);
@@ -1983,7 +2044,7 @@ function startWatchdog(rate,isGoogle=false){
 }
 function clearWatchdog(){if(watchdog){clearTimeout(watchdog);watchdog=null;}}
 function startPlay(){
-  if(playing)return;unlockAudio();startSilentAudio();resumeAudioContext();_playStartTime=Date.now();recordToday();_liveCpm=0;playing=true;_busy=false;updBtn();setBadge(true);SS.cancel();stopGoogleAudioFull();clearPrefetchCache();if(useGoogleTts()&&!isOverLimit())getAudioCached(idx);msInit();msSetMetadata();msSetState('playing');setTimeout(()=>speakIdx(idx),100);
+  if(playing)return;unlockAudio();startSilentAudio();resumeAudioContext();_playStartTime=Date.now();recordToday();_liveCpm=0;playing=true;_busy=false;updBtn();setBadge(true);SS.cancel();stopGoogleAudioFull();clearPrefetchCache();if(useAudioTts()&&!isOverLimit())getAudioCached(idx);msInit();msSetMetadata();msSetState('playing');setTimeout(()=>speakIdx(idx),100);
 }
 function togglePlay(){
   if(!segs.length)return;
@@ -1992,11 +2053,11 @@ function togglePlay(){
   // never reaches this page. The silent loop must stop though — while it plays the page
   // still counts as sounding and the platform's control sends pause instead of play.
   if(playing){if(_playStartTime>0){recordTime(Math.floor((Date.now()-_playStartTime)/1000));_playStartTime=0;}playing=false;_busy=false;clearWatchdog();SS.cancel();stopGoogleAudio();stopSilentAudio();updBtn();setBadge(false);msSetState('paused');}
-  // In Google TTS mode, rebuild on every on-screen start, not only after a detected loss: a
+  // In Google / Mac TTS mode, rebuild on every on-screen start, not only after a detected loss: a
   // session iOS stopped honouring while idle still plays in the foreground and through segment
   // changes, and only shows up when the emptied element is restarted in the background at the
   // next chapter. Web Speech never plays through gAudioEl, so it keeps the loss-only rebuild.
-  else{if(_audioSessionLost||useGoogleTts())rebuildAudioElements();startPlay();}
+  else{if(_audioSessionLost||useAudioTts())rebuildAudioElements();startPlay();}
 }
 function stop(){
   if(_playStartTime>0){recordTime(Math.floor((Date.now()-_playStartTime)/1000));_playStartTime=0;}
@@ -2041,6 +2102,8 @@ function initSettings(){
     _rcw();
   })();
   if(_gApiKey){document.getElementById('apiKeyInput').value=_gApiKey;}
+  if(_localUrl){document.getElementById('localUrlInput').value=_localUrl;document.getElementById('localKeyInput').value=_localKey;}
+  renderLocalVoiceGroup();if(hasLocalServer())loadLocalVoices().catch(()=>{});
   initRdict();
   syncVoiceSelect();updModeDisplay();updStepperState();updUsageDisplay();
   _voiceUiReady=true;
@@ -2052,6 +2115,11 @@ function syncVoiceSelect(){
     const hit=Array.from(sel.options).some(o=>o.value===want);
     if(hit)sel.value=want;
     else{const first=Array.from(sel.options).filter(o=>o.value.indexOf('device:')===0)[0];if(first){sel.value=first.value;const fi=+first.value.slice(7);if(voices[fi])selVoice=voices[fi];}}
+    return;
+  }
+  if(_ttsEngine==='local'){
+    const wantL='local:'+_localVoice;
+    if(Array.from(sel.options).some(o=>o.value===wantL))sel.value=wantL;
     return;
   }
   const exists=Array.from(sel.options).some(o=>o.value===_gVoice);
@@ -2081,7 +2149,7 @@ function saveApiKey(){
     for(var _j=0;_j<_vs.length;_j++){var _vn=_vs[_j].name;var _gk='Standard';if(_vn.includes('Studio'))_gk='Studio';else if(_vn.includes('Chirp3'))_gk='Chirp3';else if(_vn.includes('Neural2'))_gk='Neural2';else if(_vn.includes('Wavenet'))_gk='Wavenet';if(!_grps[_gk])_grps[_gk]=[];_grps[_gk].push(_vs[_j]);}
     var _html='';
     for(var _k=0;_k<_gl.length;_k++){var _gid=_gl[_k];if(!_grps[_gid]||!_grps[_gid].length)continue;_html+='<optgroup label="'+_gn[_gid]+'">';for(var _m=0;_m<_grps[_gid].length;_m++){var _v=_grps[_gid][_m];var _mt=_v.name.match(/ja-JP-(.+)/);var _dn=_mt?_mt[1]:_v.name;var _g=(_v.ssmlGender||'').indexOf('FEMALE')>=0?'(F)':'(M)';_html+='<option value="'+_v.name+'">'+_dn+' '+_g+'</option>';}_html+='</optgroup>';}
-    var _sel=document.getElementById('googleVoiceSel');if(_sel&&_html){_sel.innerHTML=deviceVoiceOptgroupHtml()+_html;for(var _n=0;_n<_sel.options.length;_n++){if(_sel.options[_n].value===_gVoice){_sel.value=_gVoice;break;}}}
+    var _sel=document.getElementById('googleVoiceSel');if(_sel&&_html){_sel.innerHTML=deviceVoiceOptgroupHtml()+localVoiceOptgroupHtml()+_html;for(var _n=0;_n<_sel.options.length;_n++){if(_sel.options[_n].value===_gVoice){_sel.value=_gVoice;break;}}}
   };
   _xhr.send();
 }
@@ -2090,7 +2158,29 @@ function clearApiKey(){
   clearPrefetchCache();
   setTtsEngine('device');syncVoiceSelect();showApiStatus('ng','クリアしました — 端末内蔵音声に戻ります');updModeDisplay();updUsageWarnBar();toast('端末内蔵音声に戻しました');
 }
-function showApiStatus(type,msg){const el=document.getElementById('apiStatus');el.textContent=msg;el.className='api-status show '+type;}
+function saveLocalServer(){
+  const url=document.getElementById('localUrlInput').value.trim();
+  const key=document.getElementById('localKeyInput').value.trim();
+  if(!/^https?:\/\/\S+$/.test(url)){showApiStatus('ng','URLの形式が正しくありません（https://…）','localStatus');return;}
+  // An https page cannot fetch an http URL (mixed content), so iPhone needs an HTTPS endpoint.
+  if(location.protocol==='https:'&&url.indexOf('http:')===0){showApiStatus('ng','HTTPSのURLが必要です（Tailscale Serve などで発行）','localStatus');return;}
+  _localUrl=url;_localKey=key;
+  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);
+  clearPrefetchCache();
+  setTtsEngine('local');syncVoiceSelect();
+  showApiStatus('ok','接続を確認しています…','localStatus');updModeDisplay();updStepperState();updUsageWarnBar();
+  loadLocalVoices().then(list=>{showApiStatus('ok','✓ 接続できました — Macの音声が有効です（声 '+list.length+'件）','localStatus');toast('Macの音声を設定しました');})
+    .catch(e=>{showApiStatus('ng','接続できません（'+String(e.message||'').slice(0,40)+'）— URL・CORS・Macの起動・Tailscaleを確認','localStatus');});
+}
+function clearLocalServer(){
+  _localUrl='';_localKey='';_localVoices=[];
+  localStorage.removeItem('yogatari_local_url');localStorage.removeItem('yogatari_local_key');
+  document.getElementById('localUrlInput').value='';document.getElementById('localKeyInput').value='';
+  clearPrefetchCache();renderLocalVoiceGroup();
+  if(_ttsEngine==='local')setTtsEngine(hasGoogleKey()?'google':'device');
+  syncVoiceSelect();showApiStatus('ng','クリアしました','localStatus');updModeDisplay();updStepperState();updUsageWarnBar();toast('Macの設定をクリアしました');
+}
+function showApiStatus(type,msg,id){const el=document.getElementById(id||'apiStatus');el.textContent=msg;el.className='api-status show '+type;}
 function friendlyVoiceName(v){const mc=v.match(/-Chirp3-[A-Z]+-([A-Za-z]+)$/);if(mc)return 'Chirp3-'+mc[1];const m=v.match(/-(Wavenet|Standard|Neural2)-([A-Z])$/i);if(m){const type=m[1].charAt(0).toUpperCase()+m[1].slice(1).toLowerCase();return type+'-'+m[2];}return v;}
 function updModeDisplay(){
   const el=document.getElementById('modeDisplay');
@@ -2098,11 +2188,14 @@ function updModeDisplay(){
   // The device voice (Web Speech) cannot play in the background on either platform, so warn
   // whenever it is what will actually be used — including the over-quota fallback.
   const bgWarn=document.getElementById('bgWarnNote');
-  if(bgWarn)bgWarn.classList.toggle('show',!useGoogleTts()||isOverLimit());
+  if(bgWarn)bgWarn.classList.toggle('show',!useAudioTts()||isOverLimit());
   const gvNote=document.getElementById('gvKeyNote');
   if(gvNote)gvNote.classList.toggle('show',_ttsEngine==='google'&&!hasGoogleKey());
+  const lcNote=document.getElementById('localUrlNote');
+  if(lcNote)lcNote.classList.toggle('show',_ttsEngine==='local'&&!hasLocalServer());
   const dname=(selVoice&&selVoice.name)?selVoice.name:'端末内蔵音声';
   if(useGoogleTts()){const fname=friendlyVoiceName(_gVoice);const lim=(USAGE_LIMIT()/10000).toFixed(0)+'万文字/月無料';if(isOverLimit()){if(el)el.innerHTML='<span class="mode-badge">🔊 '+esc(dname)+'（制限中フォールバック）</span>';if(badge){badge.textContent='🔊 '+dname+'（制限中）';badge.className='mode-badge';}}else{if(el)el.innerHTML='<span class="mode-badge google">🎙 '+fname+'<br><span style="font-size:9px;opacity:0.7">'+lim+'</span></span>';if(badge){badge.textContent='🎙 '+fname;badge.className='mode-badge google';}}}
+  else if(useLocalTts()){const lname='Mac'+(_localVoice?'・'+_localVoice:'');if(el)el.innerHTML='<span class="mode-badge google">🖥 '+esc(lname)+'</span>';if(badge){badge.textContent='🖥 '+lname;badge.className='mode-badge google';}}
   else{if(el)el.innerHTML='<span class="mode-badge">🔊 '+esc(dname)+'</span>';if(badge){badge.textContent='🔊 '+dname;badge.className='mode-badge';}}
   if(rowV)rowV.style.display='flex';
 }
@@ -2174,7 +2267,7 @@ async function _goNextImpl(autoPlay=true){
     if(queue[qi])queue[qi].title=page.title;currentChapterTitle=page.title;
     const nextTitleNum=(page.title||'').match(/^第(\d+)話/);
     currentChapterNum=chapNumFromUrl(url)||(nextTitleNum?parseInt(nextTitleNum[1]):0)||(currentChapterNum>0?currentChapterNum+1:1);
-    if(_nextAudioCache.length>0&&useGoogleTts()){clearPrefetchCache();_nextAudioCache.forEach(({idx:k,promise})=>_prefetchCache.set(k,promise));_nextAudioCache=[];}
+    if(_nextAudioCache.length>0&&useAudioTts()){clearPrefetchCache();_nextAudioCache.forEach(({idx:k,promise})=>_prefetchCache.set(k,promise));_nextAudioCache=[];}
     const prevUrlForNext=currentChapterUrl;displayPage(page,url,0,prevUrlForNext);hideFetch();
     await resumeAudioContext();
     await new Promise(r=>setTimeout(r,200));_busy=false;if(!playing&&autoPlay)startPlay();
@@ -2494,7 +2587,7 @@ function switchTab(name){
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'){
     showSessionLostNotice();
-    if(playing&&!_busy){if(useGoogleTts()){const _ael=getAudioEl();if(!_ael||_ael.paused||_ael.ended){stopGoogleAudio();_busy=false;setTimeout(()=>speakIdx(idx),400);}}else if(!SS.speaking&&!SS.pending){SS.cancel();setTimeout(()=>speakIdx(idx),300);}}
+    if(playing&&!_busy){if(useAudioTts()){const _ael=getAudioEl();if(!_ael||_ael.paused||_ael.ended){stopGoogleAudio();_busy=false;setTimeout(()=>speakIdx(idx),400);}}else if(!SS.speaking&&!SS.pending){SS.cancel();setTimeout(()=>speakIdx(idx),300);}}
     resumeAudioContext();
   }
 });
@@ -2503,7 +2596,7 @@ document.addEventListener('touchstart',(e)=>{
   const tag=e.target?.tagName||'';const cl=e.target?.className||'';
   const skip=['BUTTON','INPUT','SELECT','A','LABEL'].includes(tag)||cl.includes('cb')||cl.includes('tab')||cl.includes('seg')||cl.includes('step')||cl.includes('chip')||cl.includes('howto')||e.target?.closest?.('button, input, select, a, .cb, .tab, .stepper, .q-chip');
   if(skip)return;if(!playing)return;
-  if(useGoogleTts()){const _ael=getAudioEl();if(_ael&&_ael.src&&!_ael.paused&&!_ael.ended)return;if(!_busy){stopGoogleAudio();setTimeout(()=>speakIdx(idx),300);}}
+  if(useAudioTts()){const _ael=getAudioEl();if(_ael&&_ael.src&&!_ael.paused&&!_ael.ended)return;if(!_busy){stopGoogleAudio();setTimeout(()=>speakIdx(idx),300);}}
   else{if(!SS.speaking&&!SS.pending){SS.cancel();setTimeout(()=>speakIdx(idx),200);}}
 },{passive:true});
 let _userScrolling=false, _scrollTimer=null;
@@ -2517,7 +2610,7 @@ function updProg(){
   document.getElementById('progNum').textContent=cur+' / '+total;
   document.getElementById('progFill').style.width=(total?cur/total*100:0)+'%';
   const remEl=document.getElementById('vRemain');
-  if(remEl&&total>0){const remSegs=segs.slice(idx);const remChars=remSegs.reduce((a,s)=>a+s.length,0);const baseRate=useGoogleTts()?360:250;const cpm=(_liveCpm>0&&useGoogleTts())?_liveCpm:baseRate*getRate()*0.85;const remMin=remChars/cpm;if(remMin<1)remEl.textContent='1分未満';else remEl.textContent='約'+Math.ceil(remMin)+'分';}
+  if(remEl&&total>0){const remSegs=segs.slice(idx);const remChars=remSegs.reduce((a,s)=>a+s.length,0);const baseRate=useAudioTts()?360:250;const cpm=(_liveCpm>0&&useAudioTts())?_liveCpm:baseRate*getRate()*0.85;const remMin=remChars/cpm;if(remMin<1)remEl.textContent='1分未満';else remEl.textContent='約'+Math.ceil(remMin)+'分';}
 }
 function updBtn(){const b=document.getElementById('bPlay');b.textContent=playing?'⏸':'▶';b.classList.toggle('on',playing);}
 function setBadge(on){
@@ -2572,6 +2665,10 @@ function onGVoiceChange(){
   if(sel.value.indexOf('device:')===0){
     const i=+sel.value.slice(7);if(voices[i])selVoice=voices[i];
     setTtsEngine('device');
+  }else if(sel.value.indexOf('local:')===0){
+    _localVoice=sel.value.slice(6);localStorage.setItem('yogatari_local_voice',_localVoice);
+    setTtsEngine('local');
+    if(!hasLocalServer())toast('MacのURLを保存するとMacの音声になります');
   }else{
     _gVoice=sel.value;localStorage.setItem('yogatari_gvoice',_gVoice);
     setTtsEngine('google');
@@ -2588,10 +2685,12 @@ async function testVoice(){
     catch(e){toast('再生できませんでした');}
     return;
   }
-  if(!hasGoogleKey()){toast('APIキーを先に保存してください');return;}
+  const isLocal=!!(selT&&selT.value&&selT.value.indexOf('local:')===0);
+  if(isLocal&&!hasLocalServer()){toast('MacのURLを先に保存してください');return;}
+  if(!isLocal&&!hasGoogleKey()){toast('APIキーを先に保存してください');return;}
   const btn=document.getElementById('testVoiceBtn');if(btn)btn.classList.add('testing');
-  const sel=document.getElementById('googleVoiceSel');if(sel&&sel.value){_gVoice=sel.value;localStorage.setItem('yogatari_gvoice',_gVoice);}
-  try{const src=await fetchGoogleAudio('こんにちは。これは'+friendlyVoiceName(_gVoice)+'の声です。いかがでしょうか。');const a=new Audio(src);a.onended=()=>{if(btn)btn.classList.remove('testing');};a.onerror=()=>{if(btn)btn.classList.remove('testing');toast('再生エラー');};a.play().catch(()=>{if(btn)btn.classList.remove('testing');toast('再生できませんでした');});}
+  if(!isLocal){const sel=document.getElementById('googleVoiceSel');if(sel&&sel.value){_gVoice=sel.value;localStorage.setItem('yogatari_gvoice',_gVoice);}}
+  try{const src=await (isLocal?fetchLocalAudio('こんにちは。これはMacの声です。いかがでしょうか。'):fetchGoogleAudio('こんにちは。これは'+friendlyVoiceName(_gVoice)+'の声です。いかがでしょうか。'));const a=new Audio(src);a.onended=()=>{if(btn)btn.classList.remove('testing');};a.onerror=()=>{if(btn)btn.classList.remove('testing');toast('再生エラー');};a.play().catch(()=>{if(btn)btn.classList.remove('testing');toast('再生できませんでした');});}
   catch(e){if(btn)btn.classList.remove('testing');toast('⚠ '+(e.message||'試聴エラー').slice(0,40));}
 }
 let _bgOn=localStorage.getItem('yogatari_bg')==='1';
@@ -3205,7 +3304,7 @@ function dbgAttach(){
     if(_actx&&_dbgCtxHooked!==_actx){const ctx=_actx;_dbgCtxHooked=ctx;try{ctx.addEventListener('statechange',()=>dbgLog('CTX '+ctx.state));}catch(e){}}
   },1000);
   try{const saved=localStorage.getItem(DBG_LOG_KEY);if(saved)_dbgLines=JSON.parse(saved)||[];}catch(e){_dbgLines=[];}
-  dbgLog('--- attach --- mode='+(useGoogleTts()?'google':'webspeech')+' '+navigator.userAgent.slice(0,110),true);
+  dbgLog('--- attach --- mode='+(useGoogleTts()?'google':useLocalTts()?'local':'webspeech')+' '+navigator.userAgent.slice(0,110),true);
 }
 function dbgInit(){
   _dbgEnabled=isDbgMode();

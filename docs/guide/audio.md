@@ -5,9 +5,16 @@
 
 ## 音声パイプライン
 
-2つのTTSモード：
+3つのTTSモード：
 1. **Web Speech API** (`speechSynthesis`): デフォルト。APIキー不要。`speakIdx()` で文単位再生。
 2. **Google Cloud TTS**: 高品質。APIキー必須。`fetchGoogleAudio()` で取得し `_prefetchCache` にキャッシュ、`<audio id="gAudioEl">` で再生。
+3. **Mac（Irodori-TTS-Server）**: 自宅Macで動かすOpenAI互換サーバー（`POST /v1/audio/speech`、`response_format: 'mp3'`）。`fetchLocalAudio()` で取得し、Google TTSと同じくdata URIで返して `_prefetchCache` / `gAudioEl` の経路をそのまま使う。使用量カウント（`addUsage()` / `isOverLimit()`）の対象外。声の一覧は `GET /v1/audio/voices` から取得する
+
+経路の判定は `useAudioTts()`（`useGoogleTts() || useLocalTts()`）で行う。`gAudioEl` を使う経路（バックグラウンド再生、`checkAudioProgress()`、▶押下時の `rebuildAudioElements()`、先読み）はGoogleとMacで共通であり、以下の「Google TTSモード」の記述はMacにも当てはまる。`useGoogleTts()` はGoogle固有の処理（使用量・Chirp3の速度無効）にのみ使う。音声の取得は `fetchTtsAudio()` がエンジンに応じて振り分ける。
+
+- Macへの接続はHTTPSが必須（HTTPSのページから `http://` へは混在コンテンツとして遮断される）。Tailscale Serveで発行したURLを想定する
+- サーバー側で `IRODORI_CORS_ORIGINS` にアプリの配信元を設定する必要がある。`IRODORI_API_KEY` を設定した場合は `Authorization: Bearer` で送る
+- `fetchLocalAudio()` のエラーメッセージは `HTTP <status>` で始める。`speakIdx()` が401/403を文字列照合して再生を止めるため
 
 サイレント音声ループ（`<audio id="silentLoopEl">`）はセグメント間の無音区間を埋めるために使われる。Androidではこれに加えて、ページがオーディオフォーカスを保持し続けるための役割を持つ（下記「Androidバックグラウンド再生の実測挙動」参照）。
 

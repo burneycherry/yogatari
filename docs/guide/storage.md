@@ -11,7 +11,10 @@
 | `yogatari_custom_words` | ユーザー定義スキップワード |
 | `yogatari_gkey` | Google TTS APIキー |
 | `yogatari_gvoice` | 選択中のGoogle TTS音声名 |
-| `yogatari_engine` | 再生エンジンの選択（`'google'` / `'device'`）。未設定時はAPIキーの有無から導出する |
+| `yogatari_engine` | 再生エンジンの選択（`'google'` / `'device'` / `'local'`）。未設定時はAPIキーの有無から導出する |
+| `yogatari_local_url` | Mac の Irodori-TTS-Server のURL（HTTPS） |
+| `yogatari_local_key` | Irodori-TTS-Server のAPIキー（`IRODORI_API_KEY`。未設定なら空） |
+| `yogatari_local_voice` | 選択中のMacの声ID（空ならサーバー既定の声） |
 | `yogatari_stats` | 読書統計（日数・作品数・話数・秒数） |
 | `yogatari_usage_<年>_<月>_<カテゴリ>` | Google TTS月間使用文字数 |
 | `yogatari_proxy_hist` | プロキシ選択履歴 |

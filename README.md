@@ -1,7 +1,7 @@
 # 夜語り (Yogatari)
 
 日本語Web小説を読み上げるPWA（Progressive Web App）。
-小説サイトのURLを貼るだけで本文を取得し、端末内蔵の音声またはGoogle Cloud Text-to-Speechで読み上げる。話の終わりには次の話へ自動で進む。
+小説サイトのURLを貼るだけで本文を取得し、端末内蔵の音声、Google Cloud Text-to-Speech、または自宅のMacで動かす Irodori-TTS で読み上げる。話の終わりには次の話へ自動で進む。
 
 - 公開URL: https://burneycherry.github.io/yogatari/
 - 対象環境: iOS / Android の Safari・Chrome（ホーム画面に追加してのアプリ利用を推奨）
@@ -27,8 +27,8 @@
 
 ## 主な機能
 
-- **2つの読み上げエンジン** — 端末内蔵音声（APIキー不要）とGoogle Cloud TTS（高品質・APIキー必須）を設定タブで切り替える
-- **再生コントロール** — 段落単位の前後移動、話をまたぐ移動、速度・ピッチ調整、画面の左右タップで5秒戻る／進む（Google音声時）
+- **3つの読み上げエンジン** — 端末内蔵音声（APIキー不要）、Google Cloud TTS（高品質・APIキー必須）、Mac の Irodori-TTS（自宅サーバー・無料）を設定タブで切り替える
+- **再生コントロール** — 段落単位の前後移動、話をまたぐ移動、速度・ピッチ調整、画面の左右タップで5秒戻る／進む（Google音声・Mac音声時）
 - **睡眠タイマー** — 15 / 30 / 60分で自動停止し、画面を暗転する
 - **しおり・履歴** — 5段落ごとに自動保存し、履歴タブから再開できる
 - **新着話の自動検出** — 起動時に履歴の作品を順にチェックし、未読の話数を表示する
@@ -44,9 +44,34 @@
 
 APIキーはこの端末のlocalStorageにのみ保存され、Google以外の外部サーバーには送信されない。
 
+## Mac の Irodori-TTS の設定（任意）
+
+自宅のMacで [Irodori-TTS-Server](https://github.com/Aratako/Irodori-TTS-Server)（Irodori-TTS-v5-Small のOpenAI互換APIサーバー）を動かし、iPhone・Androidから [Tailscale](https://tailscale.com) 経由で接続する。料金はかからない。
+
+1. Mac に `uv` と `ffmpeg` を入れる（`brew install uv ffmpeg`。MP3変換に ffmpeg が必要）
+2. サーバーを取得して起動する。Mac向けの導入手順は公式READMEに無いため、`uv sync` で入らない場合は公式の案内を確認する
+   ```sh
+   git clone https://github.com/Aratako/Irodori-TTS-Server.git
+   cd Irodori-TTS-Server
+   uv sync
+   IRODORI_MODEL_DEVICE=mps IRODORI_CODEC_DEVICE=mps IRODORI_PRELOAD=true \
+   IRODORI_CORS_ORIGINS='["https://burneycherry.github.io"]' \
+   uv run --no-sync python -m irodori_openai_tts --host 127.0.0.1 --port 8088
+   ```
+   - `IRODORI_CORS_ORIGINS` にはアプリの配信元を入れる。無いとブラウザから接続できない
+   - 好きな声を使う場合は、参照音声（wav等）をサーバーの `voices/` に置く。ファイル名がそのまま声の名前になる。置かない場合は「サーバー既定の声」を選ぶ
+   - 外部から使われないよう `IRODORI_API_KEY` を設定しておくとよい（アプリ側の「APIキー」欄にも同じ値を入れる）
+3. Mac と iPhone の両方に Tailscale を入れて同じアカウントでログインし、管理画面で MagicDNS と HTTPS証明書を有効にする
+4. Mac で `tailscale serve --bg 8088` を実行し、表示された `https://（Mac名）.（tailnet名）.ts.net` を設定タブの「Mac の Irodori-TTS」に保存する
+5. 「再生音声を選ぶ」で「Mac（Irodori-TTS）」の声を選ぶ
+
+- iPhoneからはTailscaleのVPNを接続した状態で使う。外出先のモバイル回線からも使える
+- アプリはHTTPSで配信されているため、`http://192.168.…` のようなURLは使えない（ブラウザが遮断する）
+- 音声の生成はMacの性能に依存する。1段落の生成が読み上げより遅いと段落の間に待ちが入る
+
 ## バックグラウンド再生について
 
-- **画面を消したまま聴けるのはGoogle音声を選んでいるときのみ。** 端末内蔵音声は、iPhone・Androidとも端末側の仕様により画面を消すと停止する
+- **画面を消したまま聴けるのはGoogle音声・Mac音声を選んでいるときのみ。** 端末内蔵音声は、iPhone・Androidとも端末側の仕様により画面を消すと停止する
 - 電話や他アプリの音声で中断されると、バックグラウンド再生が止まることがある。画面上部に「⚠ 中断 ▶で再開」と表示されたら ▶ をタップする
 - ホーム画面に追加（共有 → ホーム画面に追加）すると動作が安定する
 - Google音声の再生中に「Load failed」と表示されて読み上げが途切れる場合は、Wi-Fiとモバイル通信の自動切り替えで通信が切れている可能性がある。iPhoneでは 設定 → モバイル通信 → 「Wi-Fiアシスト」をオフにすると改善することがある
