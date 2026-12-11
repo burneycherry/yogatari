@@ -1870,6 +1870,9 @@ let _localVoices=[];
 let _localInfo=null;
 // Fixed seed for the "server default" voice: without a reference voice each request may pick a different speaker.
 const LOCAL_SEED=1234;
+// speech.cpp predicts the speech length before generating it and that prediction runs short (more so at a
+// higher speed), which garbles the speech and drops the last few characters. 1.15 cleared it on a real Mac.
+const LOCAL_DURATION_SCALE=1.15;
 function hasLocalServer(){return /^https?:\/\/\S+$/.test(_localUrl.trim());}
 function useLocalTts(){return _ttsEngine==='local'&&hasLocalServer();}
 // True whenever playback runs through gAudioEl (Google or Mac); false only for Web Speech.
@@ -1888,7 +1891,7 @@ function renderLocalVoiceGroup(){
   const holder=document.createElement('select');holder.innerHTML=localVoiceOptgroupHtml();
   g.parentNode.replaceChild(holder.firstChild,g);
 }
-// Resolves to {model, voicesApi}. model is the id from /v1/models (speech.cpp: e.g. "irodori-tts-v5-mf",
+// Resolves to {model, voicesApi, durationScale}. model is the id from /v1/models (speech.cpp: e.g. "irodori-tts-v5-mf",
 // Irodori-TTS-Server: "irodori-tts"). voicesApi is true only on Irodori-TTS-Server, which lists its voices.
 // The result is cached until the settings are saved or cleared; a failed probe is retried on the next call.
 function probeLocalServer(){
@@ -1898,12 +1901,17 @@ function probeLocalServer(){
   const p=fetch(localBase()+'/v1/models',opt())
     .then(res=>{if(!res.ok)throw new Error('HTTP '+res.status);return res.json();})
     .then(d=>{
-      const model=(d&&d.data&&d.data[0]&&d.data[0].id)||'irodori-tts';
+      const m0=(d&&d.data&&d.data[0])||{};
+      const model=m0.id||'irodori-tts';
+      // speech.cpp lists the request options each model takes and refuses unknown ones, so only send
+      // duration_scale when it is listed. Irodori-TTS-Server lists no options and never gets it.
+      const opts=(m0.speech&&Array.isArray(m0.speech.options))?m0.speech.options:[];
+      const durationScale=opts.some(o=>o&&o.name==='duration_scale');
       return fetch(localBase()+'/v1/audio/voices',opt()).then(r=>r.ok?r.json():null).catch(()=>null).then(v=>{
         const voicesApi=!!(v&&Array.isArray(v.data));
         _localVoices=voicesApi?v.data.map(x=>x&&x.id).filter(Boolean):[];
         renderLocalVoiceGroup();syncVoiceSelect();
-        return {model,voicesApi};
+        return {model,voicesApi,durationScale};
       });
     });
   _localInfo=p;
@@ -1983,6 +1991,7 @@ async function fetchLocalWav(info,text){
   const body={model:info.model,input:text,response_format:'wav',speed:Math.max(0.25,Math.min(4.0,getRate()))};
   if(info.voicesApi){if(_localVoice)body.voice=_localVoice;else body.irodori={seed:LOCAL_SEED};}
   else{body.voice=_localVoice||'none';if(!_localVoice)body.seed=LOCAL_SEED;}
+  if(info.durationScale)body.duration_scale=LOCAL_DURATION_SCALE;
   const res=await fetch(localBase()+'/v1/audio/speech',{method:'POST',headers:localHeaders(true),body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
   // Keep "HTTP <status>" in the message: speakIdx() stops on 401/403 by matching it.
   if(!res.ok){const err=await res.json().catch(()=>({}));const m=err&&err.error&&err.error.message;throw new Error('HTTP '+res.status+(m?' '+m:''));}
