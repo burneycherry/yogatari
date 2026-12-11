@@ -1958,10 +1958,27 @@ async function fetchGoogleAudio(text){
   addUsage(billedChars,cat);
   return 'data:audio/mp3;base64,'+data.audioContent;
 }
-// Returns a data URI like fetchGoogleAudio so the cache and playback paths stay identical.
-async function fetchLocalAudio(text){
-  text=toSpeechText(text);
-  const info=await probeLocalServer();
+// Irodori-TTS fixes the length of the speech before generating it, and on a long paragraph (more so at a
+// higher speed) that length can fall short, so the end of the text is silently dropped. Long text is
+// therefore sent in short pieces of whole sentences, and the returned WAVs are joined back into one
+// file so the cache and playback paths still see a single audio per segment.
+const LOCAL_CHUNK_CHARS=60;
+const LOCAL_CHUNK_GAP_SEC=0.25;
+function localChunks(text){
+  const pieces=[];
+  for(const sent of splitSentences(text)){
+    if(sent.length<=LOCAL_CHUNK_CHARS){pieces.push(sent);continue;}
+    // A single long sentence is cut further after commas.
+    const parts=sent.replace(/([、，,])/g,'$1\u0000').split('\u0000');let buf='';
+    for(const part of parts){if(buf&&(buf+part).length>LOCAL_CHUNK_CHARS){pieces.push(buf);buf=part;}else buf+=part;}
+    if(buf)pieces.push(buf);
+  }
+  const out=[];let cur='';
+  for(const piece of pieces){if(cur&&(cur+piece).length>LOCAL_CHUNK_CHARS){out.push(cur);cur=piece;}else cur+=piece;}
+  if(cur.trim())out.push(cur);
+  return out.length?out:[text];
+}
+async function fetchLocalWav(info,text){
   // WAV is the only format both servers return without extra tools (speech.cpp: wav/pcm only).
   const body={model:info.model,input:text,response_format:'wav',speed:Math.max(0.25,Math.min(4.0,getRate()))};
   if(info.voicesApi){if(_localVoice)body.voice=_localVoice;else body.irodori={seed:LOCAL_SEED};}
@@ -1969,12 +1986,57 @@ async function fetchLocalAudio(text){
   const res=await fetch(localBase()+'/v1/audio/speech',{method:'POST',headers:localHeaders(true),body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
   // Keep "HTTP <status>" in the message: speakIdx() stops on 401/403 by matching it.
   if(!res.ok){const err=await res.json().catch(()=>({}));const m=err&&err.error&&err.error.message;throw new Error('HTTP '+res.status+(m?' '+m:''));}
-  const blob=await res.blob();
+  return new Uint8Array(await res.arrayBuffer());
+}
+// Reads the format and PCM data of a WAV by walking its chunks (the data chunk is not assumed to be at byte 44).
+function parseWav(u8){
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
+  const tag=o=>String.fromCharCode(u8[o],u8[o+1],u8[o+2],u8[o+3]);
+  if(u8.length<12||tag(0)!=='RIFF'||tag(8)!=='WAVE')throw new Error('音声データの形式が不明です');
+  let p=12,fmt=null,data=null;
+  while(p+8<=u8.length){
+    const id=tag(p),size=dv.getUint32(p+4,true),start=p+8;
+    if(id==='fmt '&&start+16<=u8.length)fmt={format:dv.getUint16(start,true),channels:dv.getUint16(start+2,true),rate:dv.getUint32(start+4,true),bits:dv.getUint16(start+14,true)};
+    else if(id==='data'){data=u8.subarray(start,Math.min(start+size,u8.length));break;}
+    p=start+size+(size&1);
+  }
+  if(!fmt||!data||fmt.format!==1)throw new Error('音声データの形式が不明です');
+  return {fmt,data};
+}
+function joinWavs(list){
+  const fmt=list[0].fmt;
+  if(list.some(w=>w.fmt.rate!==fmt.rate||w.fmt.channels!==fmt.channels||w.fmt.bits!==fmt.bits))throw new Error('音声データの形式が揃っていません');
+  const align=fmt.channels*fmt.bits/8;
+  const gap=Math.round(fmt.rate*LOCAL_CHUNK_GAP_SEC)*align;
+  const dataLen=list.reduce((a,w)=>a+w.data.length,0)+gap*(list.length-1);
+  const out=new Uint8Array(44+dataLen);const dv=new DataView(out.buffer);
+  const put=(o,t)=>{for(let k=0;k<4;k++)out[o+k]=t.charCodeAt(k);};
+  put(0,'RIFF');dv.setUint32(4,36+dataLen,true);put(8,'WAVE');
+  put(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,fmt.channels,true);
+  dv.setUint32(24,fmt.rate,true);dv.setUint32(28,fmt.rate*align,true);dv.setUint16(32,align,true);dv.setUint16(34,fmt.bits,true);
+  put(36,'data');dv.setUint32(40,dataLen,true);
+  let o=44;
+  list.forEach((w,k)=>{if(k>0)o+=gap;out.set(w.data,o);o+=w.data.length;});
+  return out;
+}
+// Returns a data URI like fetchGoogleAudio so the cache and playback paths stay identical.
+async function fetchLocalAudio(text){
+  text=toSpeechText(text);
+  const info=await probeLocalServer();
+  const chunks=localChunks(text);
+  let bytes;
+  if(chunks.length===1)bytes=await fetchLocalWav(info,chunks[0]);
+  else{
+    // Sequential on purpose: both servers synthesize one request at a time anyway.
+    const wavs=[];
+    for(const c of chunks)wavs.push(parseWav(await fetchLocalWav(info,c)));
+    bytes=joinWavs(wavs);
+  }
   return await new Promise((resolve,reject)=>{
     const r=new FileReader();
     r.onload=()=>resolve(String(r.result).replace(/^data:[^;,]*/,'data:audio/wav'));
     r.onerror=()=>reject(new Error('音声データを読み込めませんでした'));
-    r.readAsDataURL(blob);
+    r.readAsDataURL(new Blob([bytes]));
   });
 }
 function getAudioCached(i){if(!_prefetchCache.has(i)){if(i<segs.length)_prefetchCache.set(i,fetchTtsAudio(segs[i]));}return _prefetchCache.get(i);}

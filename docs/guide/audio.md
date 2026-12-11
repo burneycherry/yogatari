@@ -14,6 +14,9 @@
 - `model` は `GET /v1/models` の先頭のIDを使う（speech.cpp は `irodori-tts-v5-mf` など、Irodori-TTS-Server は `irodori-tts`）。どちらも不一致の `model` を拒否する
 - `GET /v1/audio/voices` が使えるのは Irodori-TTS-Server のみ。使える場合は声一覧を選択欄に出し、声未指定なら `voice` を省略して `irodori.seed` を送る。使えない場合（speech.cpp）は `voice` が必須のため、未指定なら `'none'` とトップレベルの `seed` を送る。参照音声なしでは要求ごとに話者が変わりうるため、固定シード（`LOCAL_SEED`）で揃える
 - speech.cpp は未知のフィールドを400で拒否し、音声形式は `wav` / `pcm` のみ。両方で通る形式として `wav` を使う
+- **長い段落は文単位で分割して送る（`localChunks()`、`LOCAL_CHUNK_CHARS` = 60文字）。** Irodori-TTS は生成前に音声の長さを決めるため、長い段落（速度を上げるほど顕著）では長さが足りず、段落の後半が読まれないまま音声が終わる。アプリからは正常終了に見え、途中で次の段落が始まる（実機で確認。速度1.3で発生）。1文が長すぎる場合は読点でさらに分ける
+- 分割した各WAVは `parseWav()` でPCMを取り出し、`joinWavs()` で0.25秒の無音を挟んで1つのWAVに結合する。1段落＝1音声のまま扱えるため、キャッシュ・再生・バックグラウンド処理は変更していない。要求はサーバー側が1件ずつ処理するため順番に送る
+- 正規表現の後読み（`(?<=…)`）はiOS 16.4未満のSafariで構文エラーになりスクリプト全体が動かなくなるため使わない
 
 経路の判定は `useAudioTts()`（`useGoogleTts() || useLocalTts()`）で行う。`gAudioEl` を使う経路（バックグラウンド再生、`checkAudioProgress()`、▶押下時の `rebuildAudioElements()`、先読み）はGoogleとMacで共通であり、以下の「Google TTSモード」の記述はMacにも当てはまる。`useGoogleTts()` はGoogle固有の処理（使用量・Chirp3の速度無効）にのみ使う。音声の取得は `fetchTtsAudio()` がエンジンに応じて振り分ける。
 
