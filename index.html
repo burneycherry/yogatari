@@ -2129,7 +2129,8 @@ function speakIdx(i){
       if(msg.includes('98%')){setTimeout(()=>{if(playing)speakIdx(idx);},100);return;}
       if(/too long/i.test(msg)){setTimeout(()=>{if(playing)speakIdx(idx+1);},100);return;}
       toast('⚠ '+msg);
-      if(/quota|無料枠|not valid|not authorized|HTTP 401|HTTP 403/.test(msg)){playing=false;updBtn();setBadge(false);}
+      // On the Mac server a 400/404/422 (unknown voice, wrong model, rejected option) never clears by retrying.
+      if(/quota|無料枠|not valid|not authorized|HTTP 401|HTTP 403/.test(msg)||(useLocalTts()&&/HTTP (400|404|422)/.test(msg))){playing=false;updBtn();setBadge(false);}
       else setTimeout(()=>{if(playing)speakIdx(idx);},2000);
     });
   } else {
@@ -2263,7 +2264,10 @@ function saveApiKey(){
 function clearApiKey(){
   _gApiKey='';localStorage.removeItem('yogatari_gkey');document.getElementById('apiKeyInput').value='';
   clearPrefetchCache();
-  setTtsEngine('device');syncVoiceSelect();showApiStatus('ng','クリアしました — 端末内蔵音声に戻ります');updModeDisplay();updUsageWarnBar();toast('端末内蔵音声に戻しました');
+  // Only leave the Google engine; a listener on the Mac voice keeps it.
+  if(_ttsEngine==='google'){setTtsEngine('device');syncVoiceSelect();showApiStatus('ng','クリアしました — 端末内蔵音声に戻ります');toast('端末内蔵音声に戻しました');}
+  else{showApiStatus('ng','クリアしました');toast('APIキーをクリアしました');}
+  updModeDisplay();updUsageWarnBar();
 }
 function saveLocalServer(){
   const url=document.getElementById('localUrlInput').value.trim();
