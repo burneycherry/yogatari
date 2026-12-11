@@ -1871,8 +1871,9 @@ let _localInfo=null;
 // Fixed seed for the "server default" voice: without a reference voice each request may pick a different speaker.
 const LOCAL_SEED=1234;
 // speech.cpp predicts the speech length before generating it and that prediction runs short (more so at a
-// higher speed), which garbles the speech and drops the last few characters. 1.15 cleared it on a real Mac.
-const LOCAL_DURATION_SCALE=1.15;
+// higher speed), which garbles the speech and drops the last few characters. 1.15 cleared it on a real Mac;
+// a whole paragraph still sounded slightly rushed near its end, so a little more room is given.
+const LOCAL_DURATION_SCALE=1.2;
 function hasLocalServer(){return /^https?:\/\/\S+$/.test(_localUrl.trim());}
 function useLocalTts(){return _ttsEngine==='local'&&hasLocalServer();}
 // True whenever playback runs through gAudioEl (Google or Mac); false only for Web Speech.
@@ -1968,9 +1969,11 @@ async function fetchGoogleAudio(text){
 }
 // Irodori-TTS fixes the length of the speech before generating it, and on a long paragraph (more so at a
 // higher speed) that length can fall short, so the end of the text is silently dropped. Long text is
-// therefore sent in short pieces of whole sentences, and the returned WAVs are joined back into one
-// file so the cache and playback paths still see a single audio per segment.
-const LOCAL_CHUNK_CHARS=60;
+// therefore sent in pieces of whole sentences, and the returned WAVs are joined back into one file so the
+// cache and playback paths still see a single audio per segment. With duration_scale an 80-character
+// paragraph reads to the end in one request, and one request keeps the intonation and voice continuous,
+// so only very long paragraphs are split.
+const LOCAL_CHUNK_CHARS=200;
 const LOCAL_CHUNK_GAP_SEC=0.25;
 function localChunks(text){
   const pieces=[];
