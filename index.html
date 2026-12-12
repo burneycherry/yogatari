@@ -442,7 +442,7 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
         <button class="sett-btn sett-btn-clear" onclick="clearLocalServer()">クリア</button>
       </div>
       <div class="sett-note">Mac側でこのアプリの配信元からの接続を許可してください（speech.cpp は <b>--cors-origin</b>、Irodori-TTS-Server は <b>IRODORI_CORS_ORIGINS</b>）。iPhoneからはTailscaleを接続した状態で使います。</div>
-      <div class="sett-note">「話し方」は Irodori-TTS v5 の Style caption です。作品全体の読み方を文章で指定できます（声の種類はどの声でも使えます）。対応していないサーバー・モデルでは送りません。</div>
+      <div class="sett-note">「話し方」は Irodori-TTS v5 の Style caption です。作品全体の読み方を文章で指定できます（声の種類はどの声でも使えます）。speech.cpp で対応していないモデルには送りません。</div>
     </div>
     <div class="sett-section">
       <div class="sett-title">// 省略設定</div>
@@ -2030,19 +2030,19 @@ function parseWav(u8){
     else if(id==='data'){data=u8.subarray(start,Math.min(start+size,u8.length));break;}
     p=start+size+(size&1);
   }
-  if(!fmt||!data||fmt.format!==1)throw new Error('音声データの形式が不明です');
+  if(!fmt||!data||(fmt.format!==1&&fmt.format!==3))throw new Error('音声データの形式が不明です');
   return {fmt,data};
 }
 function joinWavs(list){
   const fmt=list[0].fmt;
-  if(list.some(w=>w.fmt.rate!==fmt.rate||w.fmt.channels!==fmt.channels||w.fmt.bits!==fmt.bits))throw new Error('音声データの形式が揃っていません');
+  if(list.some(w=>w.fmt.format!==fmt.format||w.fmt.rate!==fmt.rate||w.fmt.channels!==fmt.channels||w.fmt.bits!==fmt.bits))throw new Error('音声データの形式が揃っていません');
   const align=fmt.channels*fmt.bits/8;
   const gap=Math.round(fmt.rate*LOCAL_CHUNK_GAP_SEC)*align;
   const dataLen=list.reduce((a,w)=>a+w.data.length,0)+gap*(list.length-1);
   const out=new Uint8Array(44+dataLen);const dv=new DataView(out.buffer);
   const put=(o,t)=>{for(let k=0;k<4;k++)out[o+k]=t.charCodeAt(k);};
   put(0,'RIFF');dv.setUint32(4,36+dataLen,true);put(8,'WAVE');
-  put(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,fmt.channels,true);
+  put(12,'fmt ');dv.setUint32(16,16,true);dv.setUint16(20,fmt.format,true);dv.setUint16(22,fmt.channels,true);
   dv.setUint32(24,fmt.rate,true);dv.setUint32(28,fmt.rate*align,true);dv.setUint16(32,align,true);dv.setUint16(34,fmt.bits,true);
   put(36,'data');dv.setUint32(40,dataLen,true);
   let o=44;
@@ -2073,6 +2073,9 @@ function getAudioCached(i){if(!_prefetchCache.has(i)){if(i<segs.length)_prefetch
 function evictCache(currentIdx){for(const key of _prefetchCache.keys()){if(key<currentIdx-1||key>currentIdx+2)_prefetchCache.delete(key);}}
 function prefetchNext(i){if(!useAudioTts()||isOverLimit())return;if(i+1<segs.length&&!_prefetchCache.has(i+1))getAudioCached(i+1);}
 function clearPrefetchCache(){_prefetchCache.clear();}
+// After a voice, engine or Mac style change the next chapter's prefetched audio was made with the old
+// settings, and _goNextImpl() would otherwise move it into the cache, so it is dropped as well.
+function clearVoiceCaches(){clearPrefetchCache();_nextAudioCache=[];}
 function stopGoogleAudio(){const el=getAudioEl();if(el){el.onended=null;el.onerror=null;el.pause();}}
 function stopGoogleAudioFull(){const el=getAudioEl();if(el){el.onended=null;el.onerror=null;el.pause();el.src='';}}
 let _skipLabel=null;
@@ -2263,7 +2266,7 @@ function saveApiKey(){
   if(!key.startsWith('AIza')){showApiStatus('ng','キーの形式が正しくありません（AIzaSy…）');return;}
   _gApiKey=key;const selEl=document.getElementById('googleVoiceSel');
   if(selEl&&selEl.value&&selEl.value.indexOf('device:')!==0)_gVoice=selEl.value;
-  clearPrefetchCache();
+  clearVoiceCaches();
   setTtsEngine('google');
   localStorage.setItem('yogatari_gkey',_gApiKey);localStorage.setItem('yogatari_gvoice',_gVoice);
   syncVoiceSelect();
@@ -2287,7 +2290,7 @@ function saveApiKey(){
 }
 function clearApiKey(){
   _gApiKey='';localStorage.removeItem('yogatari_gkey');document.getElementById('apiKeyInput').value='';
-  clearPrefetchCache();
+  clearVoiceCaches();
   // Only leave the Google engine; a listener on the Mac voice keeps it.
   if(_ttsEngine==='google'){setTtsEngine('device');syncVoiceSelect();showApiStatus('ng','クリアしました — 端末内蔵音声に戻ります');toast('端末内蔵音声に戻しました');}
   else{showApiStatus('ng','クリアしました');toast('APIキーをクリアしました');}
@@ -2301,8 +2304,8 @@ function saveLocalServer(){
   // An https page cannot fetch an http URL (mixed content), so iPhone needs an HTTPS endpoint.
   if(location.protocol==='https:'&&url.indexOf('http:')===0){showApiStatus('ng','HTTPSのURLが必要です（Tailscale Serve などで発行）','localStatus');return;}
   _localUrl=url;_localKey=key;_localStyle=style;_localInfo=null;
-  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);localStorage.setItem('yogatari_local_voice',_localVoice);localStorage.setItem('yogatari_local_style',_localStyle);
-  clearPrefetchCache();renderLocalVoiceGroup();
+  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);localStorage.setItem('yogatari_local_style',_localStyle);
+  clearVoiceCaches();renderLocalVoiceGroup();
   setTtsEngine('local');syncVoiceSelect();
   showApiStatus('ok','接続を確認しています…','localStatus');updModeDisplay();updStepperState();updUsageWarnBar();
   probeLocalServer().then(info=>{showApiStatus('ok','✓ 接続できました — '+info.model+(info.voicesApi?'（声 '+_localVoices.length+'件）':'')+(_localStyle&&!info.voicesApi&&!info.instructions?' — このモデルは話し方に未対応':''),'localStatus');toast('Macの音声を設定しました');})
@@ -2312,7 +2315,7 @@ function clearLocalServer(){
   _localUrl='';_localKey='';_localVoices=[];_localInfo=null;
   localStorage.removeItem('yogatari_local_url');localStorage.removeItem('yogatari_local_key');
   document.getElementById('localUrlInput').value='';document.getElementById('localKeyInput').value='';
-  clearPrefetchCache();renderLocalVoiceGroup();
+  clearVoiceCaches();renderLocalVoiceGroup();
   if(_ttsEngine==='local')setTtsEngine(hasGoogleKey()?'google':'device');
   syncVoiceSelect();showApiStatus('ng','クリアしました','localStatus');updModeDisplay();updStepperState();updUsageWarnBar();toast('Macの設定をクリアしました');
 }
@@ -2837,7 +2840,7 @@ function onGVoiceChange(){
     setTtsEngine('google');
     if(!hasGoogleKey())toast('APIキーを保存するとGoogle音声になります');
   }
-  clearPrefetchCache();updStepperState();
+  clearVoiceCaches();updStepperState();
   updModeDisplay();updUsageDisplay();updUsageWarnBar();
 }
 async function testVoice(){
