@@ -1878,6 +1878,19 @@ const LOCAL_SEED=1234;
 // higher speed), which garbles the speech and drops the last few characters. 1.15 cleared it on a real Mac;
 // a whole paragraph still sounded slightly rushed near its end, so a little more room is given.
 const LOCAL_DURATION_SCALE=1.2;
+// The prediction appears to count only the characters and leaves no room for the pauses at commas and
+// sentence breaks, so a piece with several of them still ran short (56 characters at 1.4x with one comma and
+// one full stop lost its last 8 characters). Each pause inside the piece adds room worth this many characters.
+const LOCAL_PAUSE_CHARS=4;
+const LOCAL_DURATION_SCALE_MAX=1.6;
+const LOCAL_PAUSE_MARKS=/[、，,。．！？!?…」』）]+/g;
+function localDurationScale(text){
+  const body=String(text).trim().replace(/[、，,。．！？!?…」』）\s]+$/,'');
+  const pauses=(body.match(LOCAL_PAUSE_MARKS)||[]).length;
+  // A floor on the length keeps short lines such as dialogue from getting a large scale from a single comma.
+  const len=Math.max(30,body.length);
+  return Math.min(LOCAL_DURATION_SCALE_MAX,Math.round(LOCAL_DURATION_SCALE*(1+LOCAL_PAUSE_CHARS*pauses/len)*100)/100);
+}
 function hasLocalServer(){return /^https?:\/\/\S+$/.test(_localUrl.trim());}
 function useLocalTts(){return _ttsEngine==='local'&&hasLocalServer();}
 // True whenever playback runs through gAudioEl (Google or Mac); false only for Web Speech.
@@ -2019,7 +2032,7 @@ async function fetchLocalWav(info,text){
     if(style){body.irodori=body.irodori||{};body.irodori.style_caption=style;}
   }
   else{body.voice=_localVoice||'none';if(!_localVoice)body.seed=LOCAL_SEED;if(style&&info.instructions)body.instructions=style;}
-  if(info.durationScale)body.duration_scale=LOCAL_DURATION_SCALE;
+  if(info.durationScale)body.duration_scale=localDurationScale(text);
   const res=await fetch(localBase()+'/v1/audio/speech',{method:'POST',headers:localHeaders(true),body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
   // Keep "HTTP <status>" in the message: speakIdx() stops on 401/403 by matching it.
   if(!res.ok){const err=await res.json().catch(()=>({}));const m=err&&err.error&&err.error.message;throw new Error('HTTP '+res.status+(m?' '+m:''));}
