@@ -14,7 +14,7 @@
 | `yogatari_engine` | 再生エンジンの選択（`'google'` / `'device'` / `'local'`）。未設定時はAPIキーの有無から導出する |
 | `yogatari_local_url` | Mac の Irodori-TTS サーバー（speech.cpp / Irodori-TTS-Server）のURL（HTTPS） |
 | `yogatari_local_key` | Irodori-TTS-Server のAPIキー（`IRODORI_API_KEY`。未設定なら空）。`yogatari_gkey` と同じくバックアップの対象外 |
-| `yogatari_local_voice` | 選択中または手入力したMacの声の名前（空ならサーバー既定の声） |
+| `yogatari_local_voice` | 「再生音声を選ぶ」で選んだMacの声の名前（空ならサーバー既定の声）。旧版の設定タブの手入力欄で入れた値もそのまま使う |
 | `yogatari_local_style` | Macの声の話し方（Irodori-TTS v5 の Style caption。空なら送らない） |
 | `yogatari_stats` | 読書統計（日数・作品数・話数・秒数） |
 | `yogatari_usage_<年>_<月>_<カテゴリ>` | Google TTS月間使用文字数 |

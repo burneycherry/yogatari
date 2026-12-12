@@ -432,10 +432,9 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
     </div>
     <div class="sett-section">
       <div class="sett-title">// Mac の Irodori-TTS（自宅サーバー）</div>
-      <div class="sett-sub">Macで動かしている speech.cpp または Irodori-TTS-Server のHTTPSのURLを入力すると<br>Macの音声で読み上げます。画面を消しても再生できます。</div>
+      <div class="sett-sub">Macで動かしている speech.cpp または Irodori-TTS-Server のHTTPSのURLを入力すると<br>Macの音声で読み上げます。画面を消しても再生できます。<br>声は上の「// 再生音声を選ぶ」で選びます（Macに登録した声が並びます）。</div>
       <div class="api-status" id="localStatus"></div>
       <input class="api-input" id="localUrlInput" type="url" placeholder="https://（Mac名）.（tailnet名）.ts.net" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-      <input class="api-input" id="localVoiceInput" type="text" placeholder="声の名前（任意。--add-voice で付けた名前など）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <input class="api-input" id="localStyleInput" type="text" maxlength="120" placeholder="話し方（任意。例：落ち着いた声で淡々と朗読する）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <input class="api-input" id="localKeyInput" type="password" placeholder="APIキー（Irodori-TTS-Server で IRODORI_API_KEY を設定した場合のみ）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <div class="api-btns">
@@ -2235,7 +2234,6 @@ function initSettings(){
   })();
   if(_gApiKey){document.getElementById('apiKeyInput').value=_gApiKey;}
   if(_localUrl){document.getElementById('localUrlInput').value=_localUrl;document.getElementById('localKeyInput').value=_localKey;}
-  document.getElementById('localVoiceInput').value=_localVoice;
   document.getElementById('localStyleInput').value=_localStyle;
   renderLocalVoiceGroup();if(hasLocalServer())probeLocalServer().catch(()=>{});
   initRdict();
@@ -2298,12 +2296,11 @@ function clearApiKey(){
 function saveLocalServer(){
   const url=document.getElementById('localUrlInput').value.trim();
   const key=document.getElementById('localKeyInput').value.trim();
-  const voice=document.getElementById('localVoiceInput').value.trim();
   const style=document.getElementById('localStyleInput').value.trim();
   if(!/^https?:\/\/\S+$/.test(url)){showApiStatus('ng','URLの形式が正しくありません（https://…）','localStatus');return;}
   // An https page cannot fetch an http URL (mixed content), so iPhone needs an HTTPS endpoint.
   if(location.protocol==='https:'&&url.indexOf('http:')===0){showApiStatus('ng','HTTPSのURLが必要です（Tailscale Serve などで発行）','localStatus');return;}
-  _localUrl=url;_localKey=key;_localVoice=voice;_localStyle=style;_localInfo=null;
+  _localUrl=url;_localKey=key;_localStyle=style;_localInfo=null;
   localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);localStorage.setItem('yogatari_local_voice',_localVoice);localStorage.setItem('yogatari_local_style',_localStyle);
   clearPrefetchCache();renderLocalVoiceGroup();
   setTtsEngine('local');syncVoiceSelect();
@@ -2833,7 +2830,6 @@ function onGVoiceChange(){
     setTtsEngine('device');
   }else if(sel.value.indexOf('local:')===0){
     _localVoice=sel.value.slice(6);localStorage.setItem('yogatari_local_voice',_localVoice);
-    const lvi=document.getElementById('localVoiceInput');if(lvi)lvi.value=_localVoice;
     setTtsEngine('local');
     if(!hasLocalServer())toast('MacのURLを保存するとMacの音声になります');
   }else{
