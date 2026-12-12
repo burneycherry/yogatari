@@ -1986,9 +1986,16 @@ async function fetchGoogleAudio(text){
 // cache and playback paths still see a single audio per segment. With duration_scale an 80-character
 // paragraph reads to the end in one request, and one request keeps the intonation and voice continuous,
 // so only very long paragraphs are split.
-const LOCAL_CHUNK_CHARS=200;
+// The shortfall grows with the speed: a 105-character paragraph at 1.4x still lost its last sentence and
+// was garbled, while 80 characters at 1.3x read to the end. The limit is therefore divided by the speed
+// (about 77 characters at 1.3x, 71 at 1.4x) and kept between the two bounds below.
+const LOCAL_CHUNK_BASE_CHARS=100;
+const LOCAL_CHUNK_MIN_CHARS=60;
+const LOCAL_CHUNK_MAX_CHARS=200;
 const LOCAL_CHUNK_GAP_SEC=0.25;
+function localChunkChars(){return Math.max(LOCAL_CHUNK_MIN_CHARS,Math.min(LOCAL_CHUNK_MAX_CHARS,Math.round(LOCAL_CHUNK_BASE_CHARS/Math.max(0.25,getRate()))));}
 function localChunks(text){
+  const LOCAL_CHUNK_CHARS=localChunkChars();
   const pieces=[];
   for(const sent of splitSentences(text)){
     if(sent.length<=LOCAL_CHUNK_CHARS){pieces.push(sent);continue;}
