@@ -436,12 +436,14 @@ select{flex:1;background:#0d0d0d;border:1px solid #302618;color:#ede0c6;font-fam
       <div class="api-status" id="localStatus"></div>
       <input class="api-input" id="localUrlInput" type="url" placeholder="https://（Mac名）.（tailnet名）.ts.net" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <input class="api-input" id="localVoiceInput" type="text" placeholder="声の名前（任意。--add-voice で付けた名前など）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+      <input class="api-input" id="localStyleInput" type="text" maxlength="120" placeholder="話し方（任意。例：落ち着いた声で淡々と朗読する）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <input class="api-input" id="localKeyInput" type="password" placeholder="APIキー（Irodori-TTS-Server で IRODORI_API_KEY を設定した場合のみ）" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       <div class="api-btns">
         <button class="sett-btn sett-btn-save" onclick="saveLocalServer()">保存して使う</button>
         <button class="sett-btn sett-btn-clear" onclick="clearLocalServer()">クリア</button>
       </div>
       <div class="sett-note">Mac側でこのアプリの配信元からの接続を許可してください（speech.cpp は <b>--cors-origin</b>、Irodori-TTS-Server は <b>IRODORI_CORS_ORIGINS</b>）。iPhoneからはTailscaleを接続した状態で使います。</div>
+      <div class="sett-note">「話し方」は Irodori-TTS v5 の Style caption です。作品全体の読み方を文章で指定できます（声の種類はどの声でも使えます）。対応していないサーバー・モデルでは送りません。</div>
     </div>
     <div class="sett-section">
       <div class="sett-title">// 省略設定</div>
@@ -1867,6 +1869,8 @@ function currentGVoice(){return _gVoice;}
 let _localUrl=localStorage.getItem('yogatari_local_url')||'';
 let _localKey=localStorage.getItem('yogatari_local_key')||'';
 let _localVoice=localStorage.getItem('yogatari_local_voice')||'';
+// Irodori-TTS v5 Style caption (how to speak, with any voice). Sent only where the server takes it.
+let _localStyle=localStorage.getItem('yogatari_local_style')||'';
 let _localVoices=[];
 let _localInfo=null;
 // Fixed seed for the "server default" voice: without a reference voice each request may pick a different speaker.
@@ -1893,7 +1897,7 @@ function renderLocalVoiceGroup(){
   const holder=document.createElement('select');holder.innerHTML=localVoiceOptgroupHtml();
   g.parentNode.replaceChild(holder.firstChild,g);
 }
-// Resolves to {model, voicesApi, durationScale}. model is the id from /v1/models (speech.cpp: e.g. "irodori-tts-v5-mf",
+// Resolves to {model, voicesApi, durationScale, instructions}. model is the id from /v1/models (speech.cpp: e.g. "irodori-tts-v5-mf",
 // Irodori-TTS-Server: "irodori-tts"). voicesApi is true only on Irodori-TTS-Server, which lists its voices.
 // The result is cached until the settings are saved or cleared; a failed probe is retried on the next call.
 function probeLocalServer(){
@@ -1909,6 +1913,9 @@ function probeLocalServer(){
       // duration_scale when it is listed. Irodori-TTS-Server lists no options and never gets it.
       const opts=(m0.speech&&Array.isArray(m0.speech.options))?m0.speech.options:[];
       const durationScale=opts.some(o=>o&&o.name==='duration_scale');
+      // The Style caption goes in "instructions" on speech.cpp, which refuses it for a model that takes none
+      // (e.g. Irodori v4 or other models), so it is sent only when listed.
+      const instructions=opts.some(o=>o&&o.name==='instructions');
       // speech.cpp has no voices endpoint but lists the voices of each model (those added with --add-voice
       // and the built-in "none") in /v1/models, under speech.voices and the choices of the voice option.
       const named=[];
@@ -1919,7 +1926,7 @@ function probeLocalServer(){
         const voicesApi=!!(v&&Array.isArray(v.data));
         _localVoices=voicesApi?v.data.map(x=>x&&x.id).filter(Boolean):named;
         renderLocalVoiceGroup();syncVoiceSelect();
-        return {model,voicesApi,durationScale};
+        return {model,voicesApi,durationScale,instructions};
       });
     });
   _localInfo=p;
@@ -1999,8 +2006,13 @@ function localChunks(text){
 async function fetchLocalWav(info,text){
   // WAV is the only format both servers return without extra tools (speech.cpp: wav/pcm only).
   const body={model:info.model,input:text,response_format:'wav',speed:Math.max(0.25,Math.min(4.0,getRate()))};
-  if(info.voicesApi){if(_localVoice)body.voice=_localVoice;else body.irodori={seed:LOCAL_SEED};}
-  else{body.voice=_localVoice||'none';if(!_localVoice)body.seed=LOCAL_SEED;}
+  const style=_localStyle.trim();
+  if(info.voicesApi){
+    if(_localVoice)body.voice=_localVoice;else body.irodori={seed:LOCAL_SEED};
+    // Irodori-TTS-Server takes the Style caption inside the irodori object.
+    if(style){body.irodori=body.irodori||{};body.irodori.style_caption=style;}
+  }
+  else{body.voice=_localVoice||'none';if(!_localVoice)body.seed=LOCAL_SEED;if(style&&info.instructions)body.instructions=style;}
   if(info.durationScale)body.duration_scale=LOCAL_DURATION_SCALE;
   const res=await fetch(localBase()+'/v1/audio/speech',{method:'POST',headers:localHeaders(true),body:JSON.stringify(body),signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
   // Keep "HTTP <status>" in the message: speakIdx() stops on 401/403 by matching it.
@@ -2224,6 +2236,7 @@ function initSettings(){
   if(_gApiKey){document.getElementById('apiKeyInput').value=_gApiKey;}
   if(_localUrl){document.getElementById('localUrlInput').value=_localUrl;document.getElementById('localKeyInput').value=_localKey;}
   document.getElementById('localVoiceInput').value=_localVoice;
+  document.getElementById('localStyleInput').value=_localStyle;
   renderLocalVoiceGroup();if(hasLocalServer())probeLocalServer().catch(()=>{});
   initRdict();
   syncVoiceSelect();updModeDisplay();updStepperState();updUsageDisplay();
@@ -2286,15 +2299,16 @@ function saveLocalServer(){
   const url=document.getElementById('localUrlInput').value.trim();
   const key=document.getElementById('localKeyInput').value.trim();
   const voice=document.getElementById('localVoiceInput').value.trim();
+  const style=document.getElementById('localStyleInput').value.trim();
   if(!/^https?:\/\/\S+$/.test(url)){showApiStatus('ng','URLの形式が正しくありません（https://…）','localStatus');return;}
   // An https page cannot fetch an http URL (mixed content), so iPhone needs an HTTPS endpoint.
   if(location.protocol==='https:'&&url.indexOf('http:')===0){showApiStatus('ng','HTTPSのURLが必要です（Tailscale Serve などで発行）','localStatus');return;}
-  _localUrl=url;_localKey=key;_localVoice=voice;_localInfo=null;
-  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);localStorage.setItem('yogatari_local_voice',_localVoice);
+  _localUrl=url;_localKey=key;_localVoice=voice;_localStyle=style;_localInfo=null;
+  localStorage.setItem('yogatari_local_url',_localUrl);localStorage.setItem('yogatari_local_key',_localKey);localStorage.setItem('yogatari_local_voice',_localVoice);localStorage.setItem('yogatari_local_style',_localStyle);
   clearPrefetchCache();renderLocalVoiceGroup();
   setTtsEngine('local');syncVoiceSelect();
   showApiStatus('ok','接続を確認しています…','localStatus');updModeDisplay();updStepperState();updUsageWarnBar();
-  probeLocalServer().then(info=>{showApiStatus('ok','✓ 接続できました — '+info.model+(info.voicesApi?'（声 '+_localVoices.length+'件）':''),'localStatus');toast('Macの音声を設定しました');})
+  probeLocalServer().then(info=>{showApiStatus('ok','✓ 接続できました — '+info.model+(info.voicesApi?'（声 '+_localVoices.length+'件）':'')+(_localStyle&&!info.voicesApi&&!info.instructions?' — このモデルは話し方に未対応':''),'localStatus');toast('Macの音声を設定しました');})
     .catch(e=>{showApiStatus('ng','接続できません（'+String(e.message||'').slice(0,40)+'）— URL・CORS・Macの起動・Tailscaleを確認','localStatus');});
 }
 function clearLocalServer(){

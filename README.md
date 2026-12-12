@@ -91,6 +91,7 @@ APIキーはこの端末のlocalStorageにのみ保存され、Google以外の�
 3. Mac で `tailscale serve --bg 8080`（Irodori-TTS-Server なら `8088`）を実行し、表示された `https://（Mac名）.（tailnet名）.ts.net` を控える
 4. アプリの設定タブ「Mac の Irodori-TTS」にそのURLを保存する。「✓ 接続できました」と出れば成功
 5. 「再生音声を選ぶ」で「Mac（Irodori-TTS）」の声を選ぶ
+6. （任意）「話し方」欄に「落ち着いた声で淡々と朗読する」のように書くと、作品全体をその話し方で読む（Irodori-TTS v5 の Style caption。どの声とも組み合わせられる）。変更後は「保存して使う」を押す
 
 - iPhoneからはTailscaleのVPNを接続した状態で使う。外出先のモバイル回線からも使える
 - アプリはHTTPSで配信されているため、`http://192.168.…` のようなURLは使えない（ブラウザが遮断する）
