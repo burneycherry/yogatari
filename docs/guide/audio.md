@@ -15,6 +15,7 @@
 - speech.cpp には声一覧のAPIが無いが、`/v1/models` の `speech.voices`（と `voice` オプションの `choices`）に `--add-voice` で登録した声と `none` が載る。`none` 以外を声の選択欄に出す
 - `GET /v1/audio/voices` が使えるのは Irodori-TTS-Server のみ。使える場合は声一覧を選択欄に出し、声未指定なら `voice` を省略して `irodori.seed` を送る。使えない場合（speech.cpp）は `voice` が必須のため、未指定なら `'none'` とトップレベルの `seed` を送る。参照音声なしでは要求ごとに話者が変わりうるため、固定シード（`LOCAL_SEED`）で揃える
 - **話し方（Irodori-TTS v5 の Style caption）**: 設定の「話し方」欄（`yogatari_local_style`）に入力があるときだけ送る。speech.cpp はトップレベルの `instructions` で、`/v1/models` の `speech.options` に `instructions` があるときのみ送る（受け付けないモデルには400で拒否されるため）。Irodori-TTS-Server は `irodori.style_caption` で送る。Style caption は参照音声（登録した声）とも併用できる。上限は256トークン（超えると切り詰めずエラー）のため、入力欄は120文字までとした
+- 話し方を指定すると読み方が変わることを実機で確認した。ただし音声にノイズが混ざることがある。戻って同じ段落を作り直すと直ることがあり、再現性は低い（原因は未特定）。Irodoriの資料には、本文の内容と合わない話し方を指定すると音声が荒れやすいとある。高速版（MF）は話し方の効きの強さ（`cfg_scale_style`）を調整できないため、アプリ側での対策は行っていない
 - 声の説明（Voice caption）は未対応。`irodori-tts-v5-mf`（高速版）は受け付けず（speech.cpp は `unsupported` で拒否）、使うには通常版 `irodori-tts-v5`（M5実測で実時間の約2.5倍、高速版は約7.6倍）が必要。参照音声とは併用できない
 - speech.cpp は未知のフィールドを400で拒否し、音声形式は `wav` / `pcm` のみ。両方で通る形式として `wav` を使う
 - **長い段落は文単位で分割して送る（`localChunks()`、`LOCAL_CHUNK_CHARS` = 200文字）。** Irodori-TTS は生成前に音声の長さを決めるため、長い段落（速度を上げるほど顕著）では長さが足りず、段落の後半が読まれないまま音声が終わる。アプリからは正常終了に見え、途中で次の段落が始まる（実機で確認。速度1.3で発生）。1文が長すぎる場合は読点でさらに分ける
