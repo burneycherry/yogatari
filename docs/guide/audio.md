@@ -11,7 +11,7 @@
 3. **Mac（Irodori-TTS）**: 自宅Macで動かすOpenAI互換サーバー（`POST /v1/audio/speech`、`response_format: 'wav'`）。speech.cpp（`speech serve`）と Irodori-TTS-Server の2系統に対応する。`fetchLocalAudio()` で取得し、Google TTSと同じくdata URIで返して `_prefetchCache` / `gAudioEl` の経路をそのまま使う。使用量カウント（`addUsage()` / `isOverLimit()`）の対象外
 
 `probeLocalServer()` がサーバーの種類を判別し、結果を設定の保存・クリアまでキャッシュする（失敗時は次回やり直す）。
-- `model` は `GET /v1/models` の先頭のIDを使う（speech.cpp は `irodori-tts-v5-mf` など、Irodori-TTS-Server は `irodori-tts`）。どちらも不一致の `model` を拒否する
+- `model` は `GET /v1/models` の先頭のIDを使う（speech.cpp は `Irodori-TTS-v5-Small-MF` など、Irodori-TTS-Server は `irodori-tts`）。どちらも不一致の `model` を拒否する
 - speech.cpp には声一覧のAPIが無いが、`/v1/models` の `speech.voices`（と `voice` オプションの `choices`）に `--add-voice` で登録した声と `none` が載る。`none` 以外を声の選択欄に出す
 - `GET /v1/audio/voices` が使えるのは Irodori-TTS-Server のみ。使える場合は声一覧を選択欄に出し、声未指定なら `voice` を省略して `irodori.seed` を送る。使えない場合（speech.cpp）は `voice` が必須のため、未指定なら `'none'` とトップレベルの `seed` を送る。参照音声なしでは要求ごとに話者が変わりうるため、固定シード（`LOCAL_SEED`）で揃える
 - **話し方（Irodori-TTS v5 の Style caption）**: 設定の「話し方」欄（`yogatari_local_style`）に入力があるときだけ送る。speech.cpp はトップレベルの `instructions` で、`/v1/models` の `speech.options` に `instructions` があるときのみ送る（受け付けないモデルには400で拒否されるため）。Irodori-TTS-Server は `irodori.style_caption` で送る。Style caption は参照音声（登録した声）とも併用できる。上限は256トークン（超えると切り詰めずエラー）のため、入力欄は120文字までとした

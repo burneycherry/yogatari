@@ -1909,7 +1909,7 @@ function renderLocalVoiceGroup(){
   const holder=document.createElement('select');holder.innerHTML=localVoiceOptgroupHtml();
   g.parentNode.replaceChild(holder.firstChild,g);
 }
-// Resolves to {model, voicesApi, durationScale, instructions}. model is the id from /v1/models (speech.cpp: e.g. "irodori-tts-v5-mf",
+// Resolves to {model, voicesApi, durationScale, instructions}. model is the id from /v1/models (speech.cpp: e.g. "Irodori-TTS-v5-Small-MF",
 // Irodori-TTS-Server: "irodori-tts"). voicesApi is true only on Irodori-TTS-Server, which lists its voices.
 // The result is cached until the settings are saved or cleared; a failed probe is retried on the next call.
 function probeLocalServer(){
