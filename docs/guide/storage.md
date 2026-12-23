@@ -27,6 +27,7 @@
 | `yogatari_debug_mode` | デバッグモードのON/OFF（既定OFF） |
 | `yogatari_debug_hud` | 計測ログ画面の開閉状態 |
 | `yogatari_debug_log` | 計測ログの本文（最大220行） |
+| `yogatari_err_detail` | 取得エラーの詳細表示のON/OFF（`'1'` でON、既定OFF） |
 
 ## sessionStorageキー一覧
 
